@@ -1,0 +1,56 @@
+@inject NavigationManager Navigation
+@inject CircuitAuthGate CircuitAuthGate
+@inject AuthenticationStateProvider AuthStateProvider
+@inject ILogger<RedirectToLogin> Logger
+@using Microsoft.AspNetCore.Components.Authorization
+
+@*
+    GÜV-13: oturumsuz sayfa istekleri sunucuda (HTTP seviyesinde) /login'e yönlenir; bu bileşen yalnızca
+    açık bir devrede oturum düştüğünde (çıkış başka sekmede yapıldı, hareketsizlik süresi doldu, API
+    yenilemeyi reddetti) devreye girer. Tam sayfa yükleme yapılır: geçersiz oturum çerezi sunucuda
+    reddedilip silinir, dönüş adresi korunur.
+*@
+
+@code {
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+
+        try
+        {
+            await CircuitAuthGate.EnsureReadyAsync();
+
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (state.User.Identity?.IsAuthenticated == true)
+                return;
+
+            var relativePath = Navigation.ToAbsoluteUri(Navigation.Uri).PathAndQuery;
+            var returnUrl = Uri.EscapeDataString(relativePath);
+            Navigation.NavigateTo($"/login?returnUrl={returnUrl}", forceLoad: true);
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+            // Circuit kapali — redirect anlamsiz, component dispose oluyor.
+            return;
+        }
+        catch (OperationCanceledException)
+        {
+            // Transient cancellation / navigation iptal — bir sonraki render
+            // yeniden degerlendirsin, bounce uretmeyelim.
+            return;
+        }
+        catch (InvalidOperationException ex)
+        {
+            // Render pipeline race (orn. NotifyStateChanged dispose sirasinda) —
+            // retry next cycle, redirect tetikleme.
+            Logger.LogDebug(ex, "RedirectToLogin transient render-pipeline exception, skipping redirect");
+            return;
+        }
+        catch (Exception ex)
+        {
+            // Beklenmeyen hatayi yutma — global error handler/log gormeli.
+            Logger.LogError(ex, "RedirectToLogin unexpected exception");
+            throw;
+        }
+    }
+}

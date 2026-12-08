@@ -1,0 +1,84 @@
+.notfound-page {
+    position: relative;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--gs-space-6);
+    background: var(--gs-bg);
+    /* Wave 7: subtle dot-grid texture for blueprint feel — Pencil
+       identity. Dots use --gs-border so they auto-adapt to dark/light. */
+    background-image: radial-gradient(
+        circle,
+        var(--gs-border) 1px,
+        transparent 1px
+    );
+    background-size: 32px 32px;
+    background-position: 0 0;
+}
+
+.notfound-page__content {
+    max-width: 480px;
+    width: 100%;
+    text-align: center;
+    padding: var(--gs-space-8) var(--gs-space-6);
+    background: var(--gs-bg-elevated, var(--gs-surface));
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-lg);
+    box-shadow: var(--gs-shadow-md);
+    position: relative;
+    z-index: 1;
+}
+
+/* Branded illustration wrapper — sized via clamp so the 280px component
+   remains responsive on small viewports. Inherits color from
+   --gs-text-muted via currentColor used in the SVG strokes. */
+.notfound-page__illustration {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    margin: 0 auto var(--gs-space-5) auto;
+    color: var(--gs-text-muted);
+}
+
+.notfound-page__illustration ::deep .gs-illustration {
+    width: clamp(200px, 70%, 280px);
+    height: auto;
+}
+
+.notfound-page__title {
+    font-size: var(--gs-text-2xl);
+    font-weight: 700;
+    color: var(--gs-text);
+    margin: 0 0 var(--gs-space-3) 0;
+    font-family: var(--gs-font-heading);
+}
+
+.notfound-page__message {
+    font-size: var(--gs-text-base);
+    color: var(--gs-text-muted);
+    margin: 0 0 var(--gs-space-6) 0;
+    line-height: 1.6;
+}
+
+.notfound-page__actions {
+    display: flex;
+    gap: var(--gs-space-3);
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 480px) {
+    .notfound-page__title {
+        font-size: var(--gs-text-xl);
+    }
+
+    .notfound-page__actions {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .notfound-page__illustration ::deep .gs-illustration {
+        width: clamp(180px, 80%, 220px);
+    }
+}

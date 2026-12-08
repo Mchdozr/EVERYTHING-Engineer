@@ -1,0 +1,18 @@
+@page "/menu-settings"
+@inject NavigationManager Nav
+@inject LocalizationService L
+
+@*
+    Wave C: Settings Consolidation (2026-05-11) — this route is preserved as a
+    permanent redirect to /settings/menu so existing bookmarks and external
+    links keep working. The canonical menu editor lives in
+    Components/Pages/Settings/SettingsMenu.razor and is rendered inside the
+    unified Settings shell.
+*@
+
+<PageTitle>@L.T("settings.section.menu") - @L.T("settings.title")</PageTitle>
+
+@code {
+    protected override void OnInitialized() =>
+        Nav.NavigateTo("/settings/menu", replace: true);
+}

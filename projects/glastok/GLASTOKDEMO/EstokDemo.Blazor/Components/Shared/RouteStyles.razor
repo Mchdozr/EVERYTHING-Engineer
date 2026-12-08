@@ -1,0 +1,64 @@
+@inject NavigationManager Navigation
+@implements IDisposable
+
+@if (PageStylesheet is { } stylesheet)
+{
+    <link rel="stylesheet" href="@stylesheet" />
+}
+
+@code {
+    private const string Version = "20261009-p0";
+    private bool disposed;
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += HandleLocationChanged;
+    }
+
+    private string Path
+    {
+        get
+        {
+            var relativePath = Navigation.ToBaseRelativePath(Navigation.Uri);
+            var suffixIndex = relativePath.IndexOfAny(['?', '#']);
+            if (suffixIndex >= 0)
+                relativePath = relativePath[..suffixIndex];
+
+            var normalized = Uri.UnescapeDataString(relativePath).Trim('/');
+            return normalized.Length == 0 ? "/" : $"/{normalized.ToLowerInvariant()}";
+        }
+    }
+
+    private string? PageStylesheet => Path switch
+    {
+        "/" => Asset("home-page.css"),
+        "/login" => Asset("login-page.css"),
+        "/products" => Asset("products.css"),
+        "/stock-movements" => Asset("stock-movements.css"),
+        var path when path.StartsWith("/stock-movements/", StringComparison.OrdinalIgnoreCase) => Asset("stock-movement-edit.css"),
+        "/sales-orders" => Asset("sales-orders.css"),
+        "/quick-sale" => Asset("quick-sale.css"),
+        "/invoices" => Asset("invoices.css"),
+        var path when path.StartsWith("/invoices/", StringComparison.OrdinalIgnoreCase) => Asset("invoice-detail.css"),
+        "/einvoice" => Asset("einvoice-history.css"),
+        "/reports/advanced" => Asset("advanced-reports.css"),
+        "/settings" => Asset("settings.css"),
+        var path when path.StartsWith("/settings/", StringComparison.OrdinalIgnoreCase) => Asset("settings.css"),
+        "/admin/users" => Asset("user-management.css"),
+        _ => null
+    };
+
+    private static string Asset(string name) => $"css/{name}?v={Version}";
+
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs args)
+    {
+        if (!disposed)
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        Navigation.LocationChanged -= HandleLocationChanged;
+    }
+}

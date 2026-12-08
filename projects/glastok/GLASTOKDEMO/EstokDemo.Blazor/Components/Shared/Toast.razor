@@ -1,0 +1,115 @@
+@*
+    Toast — single toast item rendered by ToastHost.
+
+    Variants: success / info / warning / danger.
+    Accessibility:
+      - role="status"  + aria-live="polite"   for info / success
+      - role="alert"   + aria-live="assertive" for warning / danger
+      - close button has visible focus via Toast.razor.css
+    Auto-dismiss is opt-out by passing AutoDismissMs="0".
+*@
+@implements IDisposable
+
+<div class="gs-toast gs-toast--@Variant @(_leaving ? "gs-toast--leaving" : "")"
+     role="@AriaRole"
+     aria-live="@AriaLive"
+     aria-atomic="true">
+    <div class="gs-toast__icon" aria-hidden="true">
+        @switch (Variant)
+        {
+            case "success":
+                <CheckIcon Size="20" />
+                break;
+            case "warning":
+                <AlertTriangleIcon Size="20" />
+                break;
+            case "danger":
+                <AlertCircleIcon Size="20" />
+                break;
+            default:
+                <InfoIcon Size="20" />
+                break;
+        }
+    </div>
+    <div class="gs-toast__content">
+        <p class="gs-toast__message">@Message</p>
+    </div>
+    <button type="button"
+            class="gs-toast__close"
+            @onclick="HandleDismissClick"
+            aria-label="@CloseLabel">
+        <CloseIcon Size="16" />
+    </button>
+</div>
+
+@code {
+    /// <summary>Toast id used to coordinate dismissal with ToastService.</summary>
+    [Parameter, EditorRequired] public Guid Id { get; set; }
+
+    /// <summary>Body text. Required.</summary>
+    [Parameter, EditorRequired] public string Message { get; set; } = string.Empty;
+
+    /// <summary>One of: info, success, warning, danger.</summary>
+    [Parameter] public string Variant { get; set; } = "info";
+
+    /// <summary>Auto-dismiss timeout in milliseconds. 0 disables the timer.</summary>
+    [Parameter] public int AutoDismissMs { get; set; } = 4000;
+
+    /// <summary>Accessible label for the close button. Defaults to "Kapat".</summary>
+    [Parameter] public string CloseLabel { get; set; } = "Kapat";
+
+    /// <summary>Fired when the user clicks close or the auto-dismiss timer fires.</summary>
+    [Parameter] public EventCallback<Guid> OnDismiss { get; set; }
+
+    private System.Threading.Timer? _autoDismissTimer;
+    private bool _leaving;
+    private bool _dismissed;
+
+    private string AriaRole => Variant is "warning" or "danger" ? "alert" : "status";
+    private string AriaLive => Variant is "warning" or "danger" ? "assertive" : "polite";
+
+    protected override void OnInitialized()
+    {
+        if (AutoDismissMs > 0)
+        {
+            _autoDismissTimer = new System.Threading.Timer(async _ =>
+            {
+                await InvokeAsync(BeginDismiss);
+            }, null, AutoDismissMs, System.Threading.Timeout.Infinite);
+        }
+    }
+
+    private async Task HandleDismissClick()
+    {
+        await BeginDismiss();
+    }
+
+    private async Task BeginDismiss()
+    {
+        if (_dismissed)
+        {
+            return;
+        }
+
+        _dismissed = true;
+        _autoDismissTimer?.Dispose();
+        _autoDismissTimer = null;
+
+        // Trigger leave animation, then notify host so it can remove from queue.
+        _leaving = true;
+        StateHasChanged();
+
+        // Animation duration roughly matches the CSS transition (200ms).
+        await Task.Delay(200);
+
+        if (OnDismiss.HasDelegate)
+        {
+            await OnDismiss.InvokeAsync(Id);
+        }
+    }
+
+    public void Dispose()
+    {
+        _autoDismissTimer?.Dispose();
+    }
+}

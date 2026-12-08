@@ -1,0 +1,93 @@
+name: .NET CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'GLASTOKDEMO/**'
+      - 'EstokDemo.sln'
+      - '.github/workflows/dotnet-ci.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'GLASTOKDEMO/**'
+      - 'EstokDemo.sln'
+      - '.github/workflows/dotnet-ci.yml'
+
+concurrency:
+  group: dotnet-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ github.workspace }}
+
+    # KUR-01: boş veritabanına tüm migration'lar gerçek SQL Server'da uygulanır ve belge numarası
+    # eşzamanlılığı denenir (DocumentNumberSqlServerTests, ESTOK_TEST_SQLSERVER). Şifre her
+    # çalıştırmada değişen, yalnızca bu geçici konteynere ait bir değerdir.
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: Express
+          MSSQL_SA_PASSWORD: Ci-${{ github.run_id }}-Sql!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $MSSQL_SA_PASSWORD -C -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 30s
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/packages.lock.json', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Restore
+        run: dotnet restore EstokDemo.sln
+
+      # OPS-17: doğrudan veya dolaylı pakette yüksek/kritik açık varsa CI kırmızı; orta/düşük uyarı.
+      - name: Vulnerable packages
+        run: |
+          dotnet list EstokDemo.sln package --vulnerable --include-transitive | tee vulnerable-packages.txt
+          if grep -qE '\s(High|Critical)\s' vulnerable-packages.txt; then
+            echo "::error::Yüksek veya kritik önemde açığı olan paket var (yukarıdaki liste)."
+            exit 1
+          fi
+          if grep -qE '\s(Moderate|Low)\s' vulnerable-packages.txt; then
+            echo "::warning::Orta veya düşük önemde açığı olan paket var (yukarıdaki liste)."
+          fi
+
+      - name: Build
+        run: dotnet build EstokDemo.sln -c Release --no-restore
+
+      - name: Test
+        env:
+          ESTOK_TEST_SQLSERVER: Server=localhost,1433;User Id=sa;Password=Ci-${{ github.run_id }}-Sql!;TrustServerCertificate=True
+        run: dotnet test EstokDemo.sln -c Release --no-build --verbosity normal --logger "trx;LogFileName=test-results.trx"
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: GLASTOKDEMO/**/TestResults/**/*.trx
+          if-no-files-found: ignore

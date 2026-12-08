@@ -1,0 +1,57 @@
+@* Form field wrapper with label and validation *@
+
+<div class="gs-form-field @(HasError ? "gs-form-field--error" : "") @CssClass">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        @if (!string.IsNullOrEmpty(Id))
+        {
+            <label for="@Id" class="gs-form-field__label @(Required ? "gs-form-field__label--required" : "")">
+                @Label
+            </label>
+        }
+        else
+        {
+            <label class="gs-form-field__label @(Required ? "gs-form-field__label--required" : "")">
+                @Label
+            </label>
+        }
+    }
+    @if (!string.IsNullOrEmpty(HelpText) && !HasError)
+    {
+        <div class="gs-form-field__help">@HelpText</div>
+    }
+    <div class="gs-form-field__input">
+        @ChildContent
+    </div>
+    @if (HasError && !string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="gs-form-field__error">
+            <AlertCircleIcon Size="14" />
+            <span>@ErrorMessage</span>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>Label text for the form field</summary>
+    [Parameter] public string? Label { get; set; }
+    /// <summary>
+    /// Optional id linking the label to the input. When set, renders <c>for="@Id"</c> on the
+    /// label; the caller must also place <c>id="@Id"</c> on the inner input element so that
+    /// click-on-label-to-focus and screen reader label/input association both work.
+    /// When omitted, <c>for</c> is not rendered (backward compatible).
+    /// </summary>
+    [Parameter] public string? Id { get; set; }
+    /// <summary>Help text displayed below the label</summary>
+    [Parameter] public string? HelpText { get; set; }
+    /// <summary>Error message to display when HasError is true</summary>
+    [Parameter] public string? ErrorMessage { get; set; }
+    /// <summary>Whether the field has a validation error</summary>
+    [Parameter] public bool HasError { get; set; } = false;
+    /// <summary>Whether the field is required (shows indicator)</summary>
+    [Parameter] public bool Required { get; set; } = false;
+    /// <summary>The form input element(s)</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Additional CSS classes</summary>
+    [Parameter] public string? CssClass { get; set; }
+}

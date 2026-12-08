@@ -1,0 +1,345 @@
+@page "/settings"
+
+@page "/settings/{Section}"
+
+@layout MainLayout
+
+@using EstokDemo.Blazor.Components.Pages.SettingsSections
+
+@inject NavigationManager Navigation
+
+@inject LocalizationService L
+
+@inject PermissionService PermissionService
+
+@implements IDisposable
+
+
+
+<PageTitle>@L.T("settings.title") - Stok Yönetim Sistemi</PageTitle>
+
+
+
+<PageShell Title="@L.T("settings.title")"
+
+           Subtitle="@L.T("settings.subtitle")">
+
+    @if (!_anyTabAccessible)
+
+    {
+
+        <DashboardCard>
+
+            <EmptyState Title="@L.T("common.error")"
+
+                        Description="@L.T("common.notAuthorized")"
+
+                        IconName="LockIcon" />
+
+        </DashboardCard>
+
+    }
+
+    else
+
+    {
+
+        <div class="settings-shell">
+
+            <Tabs ActiveKey="@_activeSection"
+
+                  OnTabChanged="OnSectionChanged"
+
+                  Variant="pills"
+
+                  ResponsiveMode="select"
+
+                  MobileSelectLabel="@L.T("settings.mobileSelectLabel")">
+
+                @if (_canAccessProfile)
+
+                {
+
+                    <Tab Key="profile" Title="@L.T("settings.section.profile")">
+
+                        <SettingsProfile />
+
+                    </Tab>
+
+                }
+
+                @if (_canAccessCompany)
+
+                {
+
+                    <Tab Key="company" Title="@L.T("settings.section.company")">
+
+                        <SettingsCompany />
+
+                    </Tab>
+
+                }
+
+                @if (_canAccessGeneral)
+
+                {
+
+                    <Tab Key="general" Title="@L.T("settings.section.general")">
+
+                        <SettingsGeneral />
+
+                    </Tab>
+
+                }
+
+                @if (_canAccessMenu)
+
+                {
+
+                    <Tab Key="menu" Title="@L.T("settings.section.menu")">
+
+                        <SettingsMenu />
+
+                    </Tab>
+
+                }
+
+                @if (_canAccessBusiness)
+
+                {
+
+                    <Tab Key="business" Title="@L.T("settings.section.business")">
+
+                        <SettingsBusiness />
+
+                    </Tab>
+
+                }
+
+                @if (_canAccessTelegram)
+
+                {
+
+                    <Tab Key="telegram" Title="@L.T("settings.section.telegram")">
+
+                        <SettingsTelegram />
+
+                    </Tab>
+
+                }
+
+            </Tabs>
+
+        </div>
+
+    }
+
+</PageShell>
+
+
+
+@code {
+
+    [Parameter] public string? Section { get; set; }
+
+
+
+    private string _activeSection = "profile";
+
+    private bool _canAccessProfile;
+
+    private bool _canAccessCompany;
+
+    private bool _canAccessGeneral;
+
+    private bool _canAccessMenu;
+
+    private bool _canAccessTelegram;
+
+    // ÜRN-04: işletme ayarları (belge numarası, KDV, para birimi, saat dilimi, birimler) — yalnızca yönetici.
+
+    private bool _canAccessBusiness;
+
+    private bool _anyTabAccessible;
+
+
+
+    private static readonly HashSet<string> ValidSections = new(StringComparer.OrdinalIgnoreCase)
+
+    {
+
+        "profile", "company", "general", "menu", "telegram", "business"
+
+    };
+
+
+
+    protected override void OnInitialized()
+    {
+        L.OnLanguageChanged += OnLanguageChanged;
+    }
+
+
+
+    protected override async Task OnParametersSetAsync()
+
+    {
+
+        await PermissionService.InitializeAsync();
+
+        ResolveTabAccess();
+
+
+
+        _anyTabAccessible = _canAccessProfile || _canAccessCompany || _canAccessGeneral || _canAccessMenu || _canAccessTelegram || _canAccessBusiness;
+
+        if (!_anyTabAccessible)
+
+        {
+
+            return;
+
+        }
+
+
+
+        var requested = !string.IsNullOrWhiteSpace(Section) && ValidSections.Contains(Section!)
+
+            ? Section!.ToLowerInvariant()
+
+            : null;
+
+
+
+        _activeSection = requested is not null && IsSectionAllowed(requested)
+
+            ? requested
+
+            : GetFirstAccessibleSection();
+
+
+
+        if (requested is not null && !IsSectionAllowed(requested))
+
+        {
+
+            Navigation.NavigateTo($"/settings/{_activeSection}", replace: true);
+
+        }
+
+    }
+
+
+
+    private void ResolveTabAccess()
+
+    {
+
+        _canAccessProfile = PermissionService.HasPermission(p =>
+
+            p.CanManageSettings || p.CanViewSettingsProfile);
+
+        // Batch 6 fix#6 — Şirket sekmesi yalnızca CanManageCompanyProfile gerektirir
+        // (sunucu CompanyProfileController ile birebir). "Umbrella" CanManageSettings/
+        // CanAccessSettingsCompany varsayımı kaldırıldı: sadece bunlara sahip kullanıcı
+        // sekmeyi görüp 403 dead-end forma düşüyordu. Admin'ler CanManageCompanyProfile'a sahip.
+        _canAccessCompany = PermissionService.HasPermission(p => p.CanManageCompanyProfile);
+
+        _canAccessGeneral = PermissionService.HasPermission(p =>
+
+            p.CanManageSettings || p.CanAccessSettingsGeneral);
+
+        _canAccessMenu = PermissionService.HasPermission(p =>
+
+            p.CanManageSettings || p.CanAccessSettingsMenu);
+
+        _canAccessTelegram = PermissionService.HasPermission(p =>
+
+            p.CanManageSettings || p.CanAccessSettingsTelegram);
+
+        _canAccessBusiness = PermissionService.IsAdmin;
+
+    }
+
+
+
+    private bool IsSectionAllowed(string section) => section switch
+
+    {
+
+        "profile" => _canAccessProfile,
+
+        "company" => _canAccessCompany,
+
+        "general" => _canAccessGeneral,
+
+        "menu" => _canAccessMenu,
+
+        "telegram" => _canAccessTelegram,
+
+        "business" => _canAccessBusiness,
+
+        _ => false
+
+    };
+
+
+
+    private string GetFirstAccessibleSection()
+
+    {
+
+        if (_canAccessProfile) return "profile";
+
+        if (_canAccessCompany) return "company";
+
+        if (_canAccessGeneral) return "general";
+
+        if (_canAccessMenu) return "menu";
+
+        if (_canAccessTelegram) return "telegram";
+
+        if (_canAccessBusiness) return "business";
+
+        return "profile";
+
+    }
+
+
+
+    private void OnSectionChanged(string newSection)
+
+    {
+
+        if (string.IsNullOrEmpty(newSection)) return;
+
+        if (!ValidSections.Contains(newSection)) return;
+
+        if (!IsSectionAllowed(newSection)) return;
+
+        if (string.Equals(newSection, _activeSection, StringComparison.OrdinalIgnoreCase)) return;
+
+
+
+        _activeSection = newSection;
+
+        Navigation.NavigateTo($"/settings/{newSection}", replace: true);
+
+    }
+
+
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+
+
+    public void Dispose()
+
+    {
+
+        L.OnLanguageChanged -= OnLanguageChanged;
+
+    }
+
+}
+

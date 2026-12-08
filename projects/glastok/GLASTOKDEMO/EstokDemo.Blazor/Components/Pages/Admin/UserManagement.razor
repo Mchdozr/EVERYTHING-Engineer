@@ -1,0 +1,886 @@
+@page "/admin/users"
+@layout MainLayout
+@*  Rol kontrolü AuthorizeView ile Razor seviyesinde yapılır: HTTP seviyesindeki oturum
+    çerezi (GÜV-13) yalnızca oturum kimliği taşır, rol taşımaz; girişin kendisi
+    Pages/_Imports.razor'daki [Authorize] ile korunur. *@
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthStateProvider
+@inject FeatureFlags Features
+@using EstokDemo.Shared
+@using EstokDemo.Shared.Security
+@using System.ComponentModel.DataAnnotations
+
+<PageTitle>@L.T("usermgmt.title") - Stok Yönetim Sistemi</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <NotAuthorized>
+        <PageShell Title="@L.T("usermgmt.title")">
+            <DashboardCard Title="@L.T("common.error")">
+                <p class="gs-text-muted">@L.T("common.notAuthorized")</p>
+            </DashboardCard>
+        </PageShell>
+    </NotAuthorized>
+    <Authorized>
+<PageShell Title="@L.T("usermgmt.title")"
+           Subtitle="@L.T("usermgmt.subtitle")"
+           HeaderActions="@_headerActions">
+
+    @* Filter bar — search + role filter *@
+    <div class="usermgmt-filters">
+        <input class="gs-input usermgmt-filters__search"
+               type="search"
+               inputmode="search"
+               placeholder="@L.T("usermgmt.search.placeholder")"
+               @bind="searchTerm"
+               @bind:event="oninput"
+               aria-label="@L.T("usermgmt.search.placeholder")" />
+        <select class="gs-input usermgmt-filters__role"
+                @bind="roleFilter"
+                aria-label="@L.T("usermgmt.col.role")">
+            <option value="">@L.T("usermgmt.filter.allRoles")</option>
+            <option value="Admin">@L.T("role.admin")</option>
+            <option value="User">@L.T("role.user")</option>
+            <option value="Sales">@L.T("role.sales")</option>
+            <option value="SeniorSales">@L.T("role.seniorsales")</option>
+            <option value="Warehouse">@L.T("role.warehouse")</option>
+            <option value="SeniorWarehouse">@L.T("role.seniorwarehouse")</option>
+        </select>
+        @if (HasActiveFilter)
+        {
+            <Button Variant="ghost" OnClick="ClearFilters">@L.T("common.clear")</Button>
+        }
+    </div>
+
+    <div class="usermgmt-table">
+    <ResponsiveTable Items="FilteredUsers"
+                     TItem="UserListDto"
+                     Loading="loading"
+                     RowKey="@(u => (object)u.Id)"
+                     SwitchAtPx="768">
+        <Columns>
+            <Column TItem="UserListDto" Title="@L.T("usermgmt.col.username")">
+                <Template Context="u">
+                    <div class="usermgmt-user">
+                        <div class="usermgmt-avatar" aria-hidden="true">@GetInitials(u.Username)</div>
+                        <span class="usermgmt-user__name">@u.Username</span>
+                    </div>
+                </Template>
+            </Column>
+            <Column TItem="UserListDto" Title="@L.T("usermgmt.col.email")" Field="@(u => (object?)u.Email)" Hide="md" />
+            <Column TItem="UserListDto" Title="@L.T("usermgmt.col.role")" Width="140px">
+                <Template Context="u">
+                    <span class="gs-badge gs-badge--@GetRoleBadgeVariant(u.Role)">@GetRoleLabel(u.Role)</span>
+                </Template>
+            </Column>
+            <Column TItem="UserListDto" Title="@L.T("usermgmt.col.status")" Width="100px">
+                <Template Context="u">
+                    <span class="gs-badge gs-badge--@(u.IsActive ? "success" : "light")">
+                        @L.T(u.IsActive ? "status.active" : "status.inactive")
+                    </span>
+                </Template>
+            </Column>
+            <Column TItem="UserListDto" Title="@L.T("usermgmt.col.lastLogin")" Hide="lg" Width="160px">
+                <Template Context="u">@(u.LastLoginAt is { } ll ? TurkeyTime.FormatTurkeyDateTime(ll, "dd.MM.yyyy HH:mm") : L.T("usermgmt.never"))</Template>
+            </Column>
+            <Column TItem="UserListDto" Title="@L.T("usermgmt.col.createdBy")" Hide="lg" Width="140px">
+                <Template Context="u">@(u.CreatedByUsername ?? L.T("usermgmt.system"))</Template>
+            </Column>
+            <Column TItem="UserListDto" Title="@L.T("usermgmt.actions.permissions")" Width="108px" Align="center">
+                <Template Context="u">
+                    <button type="button"
+                            class="usermgmt-perms-btn gs-btn gs-btn--outline gs-btn--sm"
+                            @onclick="@(() => OpenPermissionsModal(u))"
+                            title="@L.T("usermgmt.actions.permissions")"
+                            aria-label="@L.T("usermgmt.actions.permissions")">
+                        <LockIcon Size="16" />
+                        <span class="usermgmt-perms-btn__label">@L.T("usermgmt.actions.permissions")</span>
+                    </button>
+                </Template>
+            </Column>
+            <Column TItem="UserListDto" Title="@L.T("common.actions")" Width="200px" Align="right">
+                <Template Context="u">
+                    <div class="usermgmt-actions">
+                        <button type="button"
+                                class="usermgmt-actions__btn gs-btn gs-btn--ghost gs-btn--sm"
+                                @onclick="@(() => OpenEditModal(u))"
+                                title="@L.T("common.edit")"
+                                aria-label="@L.T("common.edit")">
+                            <EditIcon Size="16" />
+                        </button>
+                        <button type="button"
+                                class="usermgmt-actions__btn gs-btn gs-btn--ghost gs-btn--sm"
+                                @onclick="@(() => OpenPasswordModal(u))"
+                                title="@L.T("usermgmt.actions.resetPassword")"
+                                aria-label="@L.T("usermgmt.actions.resetPassword")">
+                            <RefreshIcon Size="16" />
+                        </button>
+                        <button type="button"
+                                class="usermgmt-actions__btn gs-btn gs-btn--ghost gs-btn--sm"
+                                @onclick="@(() => ConfirmDeleteUser(u))"
+                                title="@L.T("common.delete")"
+                                aria-label="@L.T("common.delete")">
+                            <TrashIcon Size="16" />
+                        </button>
+                    </div>
+                </Template>
+            </Column>
+        </Columns>
+        <MobileCardTemplate Context="u">
+            <div class="usermgmt-mc">
+                <div class="usermgmt-mc__main">
+                    <div class="usermgmt-avatar" aria-hidden="true">@GetInitials(u.Username)</div>
+                    <div class="usermgmt-mc__identity">
+                        <strong class="usermgmt-mc__name">@u.Username</strong>
+                        <span class="usermgmt-mc__email">@u.Email</span>
+                    </div>
+                </div>
+                <div class="usermgmt-mc__badges">
+                    <span class="gs-badge gs-badge--@GetRoleBadgeVariant(u.Role)">@GetRoleLabel(u.Role)</span>
+                    <span class="gs-badge gs-badge--@(u.IsActive ? "success" : "light")">
+                        @L.T(u.IsActive ? "status.active" : "status.inactive")
+                    </span>
+                </div>
+                <div class="usermgmt-mc__meta">
+                    <span class="usermgmt-mc__meta-row">
+                        <span class="usermgmt-mc__label">@L.T("usermgmt.col.lastLogin"):</span>
+                        <span>@(u.LastLoginAt is { } ll ? TurkeyTime.FormatTurkeyDateTime(ll, "dd.MM.yyyy HH:mm") : L.T("usermgmt.never"))</span>
+                    </span>
+                    <span class="usermgmt-mc__meta-row">
+                        <span class="usermgmt-mc__label">@L.T("usermgmt.col.createdBy"):</span>
+                        <span>@(u.CreatedByUsername ?? L.T("usermgmt.system"))</span>
+                    </span>
+                </div>
+                <div class="usermgmt-mc__actions">
+                    <Button Variant="ghost" Size="sm" OnClick="@(() => OpenEditModal(u))">@L.T("common.edit")</Button>
+                    <Button Variant="outline" Size="sm" OnClick="@(() => OpenPermissionsModal(u))">@L.T("usermgmt.actions.permissions")</Button>
+                    <Button Variant="ghost" Size="sm" OnClick="@(() => OpenPasswordModal(u))">@L.T("usermgmt.actions.resetPassword")</Button>
+                    <Button Variant="ghost" Size="sm" OnClick="@(() => ConfirmDeleteUser(u))">@L.T("common.delete")</Button>
+                </div>
+            </div>
+        </MobileCardTemplate>
+        <EmptyTemplate>
+            <EmptyState Title="@(HasActiveFilter ? L.T("usermgmt.empty.search.title") : L.T("usermgmt.empty.title"))"
+                        Description="@(HasActiveFilter ? L.T("usermgmt.empty.search.desc") : L.T("usermgmt.empty.desc"))"
+                        IconName="@(HasActiveFilter ? "SearchIcon" : "PackageIcon")"
+                        Variant="@(HasActiveFilter ? "search" : "default")">
+                <PrimaryAction>
+                    @if (HasActiveFilter)
+                    {
+                        <Button Variant="ghost" OnClick="ClearFilters">@L.T("common.clear")</Button>
+                    }
+                    else
+                    {
+                        <Button Variant="primary" OnClick="OpenCreateModal">@L.T("usermgmt.add")</Button>
+                    }
+                </PrimaryAction>
+            </EmptyState>
+        </EmptyTemplate>
+    </ResponsiveTable>
+    </div>
+</PageShell>
+
+@* Create / Edit Drawer *@
+<Drawer @bind-IsOpen="_userDrawerOpen"
+        Side="right"
+        Size="lg"
+        Title="@(_isEditing ? L.T("usermgmt.drawer.edit.title") : L.T("usermgmt.drawer.create.title"))">
+    <ChildContent>
+    <div class="usermgmt-form">
+        @if (!string.IsNullOrEmpty(modalError))
+        {
+            <AlertBox Variant="danger">@modalError</AlertBox>
+        }
+
+        @if (_isEditing)
+        {
+            <FormField Label="@L.T("usermgmt.field.username")" Required="true">
+                <input type="text"
+                       class="gs-input"
+                       autocomplete="off"
+                       @bind="updateRequest.Username" />
+            </FormField>
+            <FormField Label="@L.T("usermgmt.field.email")" Required="true">
+                <input type="email"
+                       class="gs-input"
+                       autocomplete="off"
+                       @bind="updateRequest.Email" />
+            </FormField>
+            <FormField Label="@L.T("usermgmt.field.role")" Required="true">
+                <select class="gs-input" @bind="updateRequest.Role">
+                    <option value="User">@L.T("role.user")</option>
+                    <option value="Sales">@L.T("role.sales")</option>
+                    <option value="SeniorSales">@L.T("role.seniorsales")</option>
+                    <option value="Warehouse">@L.T("role.warehouse")</option>
+                    <option value="SeniorWarehouse">@L.T("role.seniorwarehouse")</option>
+                    <option value="Admin">@L.T("role.admin")</option>
+                </select>
+            </FormField>
+            <FormField Label="@L.T("usermgmt.field.isActive")">
+                <label class="usermgmt-toggle">
+                    <input type="checkbox" @bind="updateRequest.IsActive" />
+                    <span>@L.T(updateRequest.IsActive ? "status.active" : "status.inactive")</span>
+                </label>
+            </FormField>
+        }
+        else
+        {
+            <FormField Label="@L.T("usermgmt.field.username")" Required="true">
+                <input type="text"
+                       class="gs-input"
+                       autocomplete="off"
+                       placeholder="@L.T("usermgmt.field.username.placeholder")"
+                       @bind="createRequest.Username" />
+            </FormField>
+            <FormField Label="@L.T("usermgmt.field.email")" Required="true">
+                <input type="email"
+                       class="gs-input"
+                       autocomplete="off"
+                       placeholder="@L.T("usermgmt.field.email.placeholder")"
+                       @bind="createRequest.Email" />
+            </FormField>
+            <FormField Label="@L.T("usermgmt.field.password")" Required="true">
+                <input type="password"
+                       class="gs-input"
+                       autocomplete="new-password"
+                       placeholder="@L.T("usermgmt.field.password.placeholder")"
+                       @bind="createRequest.Password" />
+                <p class="usermgmt-field-hint">@L.T("usermgmt.field.password.hint")</p>
+            </FormField>
+            <FormField Label="@L.T("usermgmt.field.role")" Required="true">
+                <select class="gs-input" @bind="createRequest.Role" @bind:after="ApplyCreateRolePermissionTemplate">
+                    <option value="User">@L.T("role.user")</option>
+                    <option value="Sales">@L.T("role.sales")</option>
+                    <option value="SeniorSales">@L.T("role.seniorsales")</option>
+                    <option value="Warehouse">@L.T("role.warehouse")</option>
+                    <option value="SeniorWarehouse">@L.T("role.seniorwarehouse")</option>
+                    <option value="Admin">@L.T("role.admin")</option>
+                </select>
+            </FormField>
+            <section class="usermgmt-create-perms">
+                <h3 class="usermgmt-create-perms__title">@L.T("usermgmt.drawer.permissions.section")</h3>
+                <p class="usermgmt-create-perms__hint">@L.T("usermgmt.drawer.permissions.createHint")</p>
+                @RenderPermissionGroups(createRequest.Permissions, IsCreatePermissionsReadOnly)
+            </section>
+        }
+    </div>
+    </ChildContent>
+    <Footer>
+        <Button Variant="ghost" OnClick="CloseUserDrawer">@L.T("common.cancel")</Button>
+        <Button Variant="primary" Loading="@saving" OnClick="HandleSaveUser">@L.T("common.save")</Button>
+    </Footer>
+</Drawer>
+
+@* Permissions Drawer — grouped checkboxes *@
+<Drawer @bind-IsOpen="_permissionsDrawerOpen"
+        Side="right"
+        Size="lg"
+        Title="@($"{L.T("usermgmt.drawer.permissions.title")}: {permUser?.Username}")">
+    <ChildContent>
+    @if (permUser != null)
+    {
+        @if (IsPermissionsReadOnly(permUser))
+        {
+            <AlertBox Variant="info">@L.T("usermgmt.permissions.adminNote")</AlertBox>
+        }
+        @if (!string.IsNullOrEmpty(modalError))
+        {
+            <AlertBox Variant="danger">@modalError</AlertBox>
+        }
+        @RenderPermissionGroups(editPermissions, IsPermissionsReadOnly(permUser))
+    }
+    </ChildContent>
+    <Footer>
+        <Button Variant="ghost" OnClick="ClosePermissionsDrawer">@L.T("common.cancel")</Button>
+        @if (permUser != null && !IsPermissionsReadOnly(permUser))
+        {
+            <Button Variant="primary" Loading="@saving" OnClick="HandleSavePermissions">@L.T("common.save")</Button>
+        }
+    </Footer>
+</Drawer>
+
+@* Password Drawer *@
+<Drawer @bind-IsOpen="_passwordDrawerOpen"
+        Side="right"
+        Size="md"
+        Title="@($"{L.T("usermgmt.drawer.password.title")}: {passwordUser?.Username}")">
+    <ChildContent>
+    <div class="usermgmt-form">
+        @if (!string.IsNullOrEmpty(modalError))
+        {
+            <AlertBox Variant="danger">@modalError</AlertBox>
+        }
+        <FormField Label="@L.T("usermgmt.field.password")" Required="true">
+            <input type="password"
+                   class="gs-input"
+                   autocomplete="new-password"
+                   minlength="8"
+                   placeholder="@L.T("usermgmt.field.password.placeholder")"
+                   @bind="newPassword" />
+            <p class="usermgmt-field-hint">@L.T("usermgmt.field.password.hint")</p>
+        </FormField>
+        <FormField Label="@L.T("usermgmt.field.passwordConfirm")" Required="true"
+                   HasError="@(!string.IsNullOrEmpty(confirmPassword) && confirmPassword != newPassword)"
+                   ErrorMessage="@L.T("usermgmt.password.mismatch")">
+            <input type="password"
+                   class="gs-input"
+                   autocomplete="new-password"
+                   minlength="8"
+                   placeholder="@L.T("usermgmt.field.passwordConfirm.placeholder")"
+                   @bind="confirmPassword"
+                   @bind:event="oninput" />
+        </FormField>
+    </div>
+    </ChildContent>
+    <Footer>
+        <Button Variant="ghost" OnClick="ClosePasswordDrawer">@L.T("common.cancel")</Button>
+        <Button Variant="primary" Loading="@saving" OnClick="HandleChangePassword">@L.T("common.save")</Button>
+    </Footer>
+</Drawer>
+
+@* Delete confirm *@
+<ConfirmDialog @ref="_deleteConfirm"
+               Title="@L.T("usermgmt.delete.title")"
+               Message="@_deleteMessage"
+               ConfirmText="@L.T("usermgmt.delete.confirmAction")"
+               CancelText="@L.T("common.cancel")"
+               Variant="danger" />
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private List<UserListDto> users = new();
+    private bool loading = true;
+    private bool saving;
+    private string? modalError;
+
+    private string searchTerm = string.Empty;
+    private string roleFilter = string.Empty;
+
+    // Create
+    private CreateUserRequest createRequest = new();
+
+    // Edit
+    private UpdateUserRequest updateRequest = new();
+    private UserListDto? editUser;
+    private bool _isEditing;
+
+    // Permissions
+    private UserListDto? permUser;
+    private UserPermissionsDto editPermissions = new();
+
+    // Password
+    private UserListDto? passwordUser;
+    private string newPassword = string.Empty;
+    private string confirmPassword = string.Empty;
+
+    // Delete
+    private UserListDto? pendingDeleteUser;
+    private string _deleteMessage = string.Empty;
+    private ConfirmDialog? _deleteConfirm;
+
+    // Drawer state
+    private bool _userDrawerOpen;
+    private bool _permissionsDrawerOpen;
+    private bool _passwordDrawerOpen;
+
+    private RenderFragment _headerActions => @<text>
+        <Button Variant="primary" OnClick="OpenCreateModal">@L.T("usermgmt.add")</Button>
+    </text>;
+
+    private bool HasActiveFilter =>
+        !string.IsNullOrWhiteSpace(searchTerm) || !string.IsNullOrWhiteSpace(roleFilter);
+
+    private IEnumerable<UserListDto> FilteredUsers
+    {
+        get
+        {
+            IEnumerable<UserListDto> result = users;
+            if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                var term = searchTerm.Trim();
+                result = result.Where(u =>
+                    (u.Username?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                    (u.Email?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+            }
+            if (!string.IsNullOrWhiteSpace(roleFilter))
+            {
+                result = result.Where(u => string.Equals(u.Role, roleFilter, StringComparison.OrdinalIgnoreCase));
+            }
+            return result;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Gate API calls at the component level so non-Admin users do not
+        // trigger an unauthorized GET /api/users when they accidentally land
+        // on this route. AuthorizeView only suppresses the rendered UI; the
+        // OnInitializedAsync hook still runs for everyone.
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.IsInRole(Roles.Admin))
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        loading = true;
+        try
+        {
+            users = await ApiService.GetUsersAsync();
+        }
+        catch (Exception ex)
+        {
+            users = new();
+            Toasts.Error(UiErrors.Format(ex, L, "usermgmt.load", L.T("usermgmt.load.error")));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ClearFilters()
+    {
+        searchTerm = string.Empty;
+        roleFilter = string.Empty;
+    }
+
+    private void OpenCreateModal()
+    {
+        createRequest = new CreateUserRequest { Role = "User" };
+        ApplyCreateRolePermissionTemplate();
+        modalError = null;
+        _isEditing = false;
+        editUser = null;
+        _userDrawerOpen = true;
+    }
+
+    private void ApplyCreateRolePermissionTemplate()
+    {
+        createRequest.Permissions = UserPermissionsTemplates.ForRole(createRequest.Role);
+    }
+
+    private bool IsCreatePermissionsReadOnly =>
+        string.Equals(createRequest.Role, "Admin", StringComparison.OrdinalIgnoreCase);
+
+    private async Task OpenEditModal(UserListDto user)
+    {
+        editUser = user;
+        modalError = null;
+        _isEditing = true;
+        try
+        {
+            var detail = await ApiService.GetUserAsync(user.Id);
+            updateRequest = new UpdateUserRequest
+            {
+                Username = detail?.Username ?? user.Username,
+                Email = detail?.Email ?? user.Email,
+                Role = detail?.Role ?? user.Role,
+                IsActive = detail?.IsActive ?? user.IsActive,
+                Phone = detail?.Phone,
+                Permissions = detail?.Permissions ?? new UserPermissionsDto()
+            };
+        }
+        catch
+        {
+            updateRequest = new UpdateUserRequest
+            {
+                Username = user.Username,
+                Email = user.Email,
+                Role = user.Role,
+                IsActive = user.IsActive
+            };
+        }
+        _userDrawerOpen = true;
+    }
+
+    private void CloseUserDrawer()
+    {
+        _userDrawerOpen = false;
+        modalError = null;
+    }
+
+    private async Task HandleSaveUser()
+    {
+        modalError = null;
+        if (_isEditing && editUser != null)
+        {
+            if (string.IsNullOrWhiteSpace(updateRequest.Username))
+            {
+                modalError = L.T("usermgmt.validation.usernameUpdateRequired");
+                return;
+            }
+            saving = true;
+            try
+            {
+                await ApiService.UpdateUserAsync(editUser.Id, updateRequest);
+                Toasts.Success(L.T("usermgmt.update.success"));
+                _userDrawerOpen = false;
+                await LoadUsers();
+            }
+            catch (Exception ex)
+            {
+                modalError = UiErrors.Format(ex, L, "usermgmt.update", L.T("usermgmt.update.error"));
+            }
+            finally
+            {
+                saving = false;
+            }
+        }
+        else
+        {
+            createRequest.Username = createRequest.Username?.Trim() ?? string.Empty;
+            createRequest.Email = createRequest.Email?.Trim() ?? string.Empty;
+
+            if (string.IsNullOrWhiteSpace(createRequest.Username) || string.IsNullOrWhiteSpace(createRequest.Password))
+            {
+                modalError = L.T("usermgmt.validation.usernameRequired");
+                return;
+            }
+            if (string.IsNullOrWhiteSpace(createRequest.Email))
+            {
+                modalError = L.T("usermgmt.validation.emailRequired");
+                return;
+            }
+            if (!new EmailAddressAttribute().IsValid(createRequest.Email))
+            {
+                modalError = L.T("usermgmt.validation.emailInvalid");
+                return;
+            }
+            if (!System.Text.RegularExpressions.Regex.IsMatch(createRequest.Username, @"^[a-zA-Z0-9_.\-]{3,50}$"))
+            {
+                modalError = L.T("usermgmt.validation.usernameFormat");
+                return;
+            }
+            if (!PasswordPolicy.IsComplex(createRequest.Password))
+            {
+                modalError = PasswordPolicy.ComplexityMessage;
+                return;
+            }
+            NormalizePermissionsFor(createRequest.Permissions);
+            saving = true;
+            try
+            {
+                await ApiService.CreateUserAsync(createRequest);
+                Toasts.Success(L.T("usermgmt.create.success"));
+                _userDrawerOpen = false;
+                await LoadUsers();
+            }
+            catch (Exception ex)
+            {
+                modalError = UiErrors.Format(ex, L, "usermgmt.create", L.T("usermgmt.create.error"));
+            }
+            finally
+            {
+                saving = false;
+            }
+        }
+    }
+
+    private async Task OpenPermissionsModal(UserListDto user)
+    {
+        permUser = user;
+        modalError = null;
+        if (IsPermissionsReadOnly(user))
+        {
+            editPermissions = UserPermissionsTemplates.FullAccess();
+            _permissionsDrawerOpen = true;
+            return;
+        }
+
+        try
+        {
+            var detail = await ApiService.GetUserAsync(user.Id);
+            editPermissions = detail?.Permissions ?? new UserPermissionsDto();
+        }
+        catch
+        {
+            editPermissions = new UserPermissionsDto();
+        }
+        _permissionsDrawerOpen = true;
+    }
+
+    private static bool IsPermissionsReadOnly(UserListDto? user) =>
+        string.Equals(user?.Role, "Admin", StringComparison.OrdinalIgnoreCase);
+
+    private RenderFragment RenderPermissionGroups(UserPermissionsDto target, bool readOnly) =>
+        @<div class="usermgmt-perms">
+            @* ÜRN-08: e-Fatura izinleri yalnızca modül açıkken düzenlenebilir. *@
+            @foreach (var group in PermissionGroups.Where(g => Features.EInvoice || g.Key != "einvoice"))
+            {
+                <section class="usermgmt-perm-group">
+                    <h3 class="usermgmt-perm-group__title">@L.T($"permission.group.{group.Key}")</h3>
+                    <div class="usermgmt-perm-group__items">
+                        @foreach (var perm in group.Value)
+                        {
+                            var isChecked = perm.Getter(target);
+                            <label class="usermgmt-perm-item @(readOnly ? "usermgmt-perm-item--readonly" : null)">
+                                <input type="checkbox"
+                                       checked="@isChecked"
+                                       disabled="@readOnly"
+                                       @onchange="@(e => perm.Setter(target, (bool)(e.Value ?? false)))" />
+                                <span class="usermgmt-perm-item__label">@L.T($"permission.{perm.Key}")</span>
+                            </label>
+                        }
+                    </div>
+                </section>
+            }
+        </div>;
+
+    private void ClosePermissionsDrawer()
+    {
+        _permissionsDrawerOpen = false;
+        modalError = null;
+    }
+
+    private async Task HandleSavePermissions()
+    {
+        if (permUser == null) return;
+        modalError = null;
+        NormalizePermissions();
+        saving = true;
+        try
+        {
+            await ApiService.UpdateUserPermissionsAsync(permUser.Id, editPermissions);
+            Toasts.Success(L.T("usermgmt.permissions.success"));
+            _permissionsDrawerOpen = false;
+        }
+        catch (Exception ex)
+        {
+            modalError = UiErrors.Format(ex, L, "usermgmt.permissions", L.T("usermgmt.permissions.error"));
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OpenPasswordModal(UserListDto user)
+    {
+        passwordUser = user;
+        newPassword = string.Empty;
+        confirmPassword = string.Empty;
+        modalError = null;
+        _passwordDrawerOpen = true;
+    }
+
+    private void ClosePasswordDrawer()
+    {
+        _passwordDrawerOpen = false;
+        modalError = null;
+    }
+
+    private async Task HandleChangePassword()
+    {
+        if (passwordUser == null) return;
+        modalError = null;
+        // İstemci doğrulamasını paylaşılan PasswordPolicy ile hizala (create formundaki ile aynı) —
+        // sunucu da PasswordPolicy.IsComplex zorunlu tutuyor; 'tamam sonra 400' uçuşmasını önler.
+        if (!PasswordPolicy.IsComplex(newPassword))
+        {
+            modalError = PasswordPolicy.ComplexityMessage;
+            return;
+        }
+        if (newPassword != confirmPassword)
+        {
+            modalError = L.T("usermgmt.password.mismatch");
+            return;
+        }
+        saving = true;
+        try
+        {
+            await ApiService.ChangeUserPasswordAsync(passwordUser.Id, new ChangePasswordRequest { NewPassword = newPassword });
+            Toasts.Success(L.T("usermgmt.password.success"));
+            _passwordDrawerOpen = false;
+        }
+        catch (Exception ex)
+        {
+            modalError = UiErrors.Format(ex, L, "usermgmt.password", L.T("usermgmt.password.error"));
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task ConfirmDeleteUser(UserListDto user)
+    {
+        if (_deleteConfirm == null) return;
+        pendingDeleteUser = user;
+        _deleteMessage = L.T("usermgmt.delete.confirm").Replace("{name}", user.Username);
+        var ok = await _deleteConfirm.ShowAsync();
+        if (!ok) return;
+        try
+        {
+            await ApiService.DeleteUserAsync(user.Id);
+            Toasts.Success(L.T("usermgmt.delete.success"));
+            await LoadUsers();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "usermgmt.delete", L.T("usermgmt.delete.error")));
+        }
+    }
+
+    private static string GetInitials(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return "??";
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}".ToUpperInvariant();
+        return name.Length >= 2
+            ? $"{name[0]}{name[1]}".ToUpperInvariant()
+            : name[0].ToString().ToUpperInvariant();
+    }
+
+    private string GetRoleLabel(string role)
+    {
+        var key = $"role.{role.ToLowerInvariant()}";
+        var translated = L.T(key);
+        return string.Equals(translated, key, StringComparison.Ordinal) ? role : translated;
+    }
+
+    private static string GetRoleBadgeVariant(string role) => role switch
+    {
+        "Admin" => "primary",
+        "Sales" or "SeniorSales" => "warning",
+        "Warehouse" or "SeniorWarehouse" => "success",
+        _ => "light"
+    };
+
+    private void NormalizePermissions() => NormalizePermissionsFor(editPermissions);
+
+    private static void NormalizePermissionsFor(UserPermissionsDto p)
+    {
+        if (!p.CanViewCustomers)
+        {
+            p.CanEditCustomers = false;
+            p.CanDeleteCustomers = false;
+        }
+        if (!p.CanViewSalesOrders)
+        {
+            p.CanCreateSalesOrders = false;
+            p.CanConfirmSalesOrders = false;
+            p.CanCancelSalesOrders = false;
+            p.CanViewSalesOrderPricing = false;
+            p.CanManageSalesOrderFulfillment = false;
+        }
+        if (!p.CanViewInvoices)
+        {
+            p.CanCreateInvoices = false;
+            p.CanIssueInvoices = false;
+            p.CanCancelInvoices = false;
+            p.CanUseQuickSale = false;
+        }
+        if (!p.CanViewReports)
+        {
+            p.CanViewAdvancedReports = false;
+            p.CanExportReports = false;
+        }
+        if (p.CanManageSettings)
+        {
+            p.CanViewSettingsProfile = true;
+            p.CanAccessSettingsCompany = true;
+            p.CanAccessSettingsGeneral = true;
+            p.CanAccessSettingsMenu = true;
+            p.CanAccessSettingsTelegram = true;
+            p.CanManageCompanyProfile = true;
+        }
+        if (!p.CanAccessSettingsCompany && !p.CanManageSettings)
+        {
+            p.CanManageCompanyProfile = false;
+        }
+    }
+
+    private record PermissionDef(string Key, Func<UserPermissionsDto, bool> Getter, Action<UserPermissionsDto, bool> Setter);
+
+    private static readonly Dictionary<string, List<PermissionDef>> PermissionGroups = new()
+    {
+        ["dashboard"] = new()
+        {
+            new("canViewDashboard", p => p.CanViewDashboard, (p, v) => p.CanViewDashboard = v),
+        },
+        ["customers"] = new()
+        {
+            new("canViewCustomers", p => p.CanViewCustomers, (p, v) => p.CanViewCustomers = v),
+            new("canEditCustomers", p => p.CanEditCustomers, (p, v) => p.CanEditCustomers = v),
+            new("canDeleteCustomers", p => p.CanDeleteCustomers, (p, v) => p.CanDeleteCustomers = v),
+        },
+        ["products"] = new()
+        {
+            new("canViewProducts", p => p.CanViewProducts, (p, v) => p.CanViewProducts = v),
+            new("canEditProducts", p => p.CanEditProducts, (p, v) => p.CanEditProducts = v),
+            new("canDeleteProducts", p => p.CanDeleteProducts, (p, v) => p.CanDeleteProducts = v),
+        },
+        ["categories"] = new()
+        {
+            new("canViewCategories", p => p.CanViewCategories, (p, v) => p.CanViewCategories = v),
+            new("canEditCategories", p => p.CanEditCategories, (p, v) => p.CanEditCategories = v),
+            new("canDeleteCategories", p => p.CanDeleteCategories, (p, v) => p.CanDeleteCategories = v),
+        },
+        ["warehouses"] = new()
+        {
+            new("canViewWarehouses", p => p.CanViewWarehouses, (p, v) => p.CanViewWarehouses = v),
+            new("canEditWarehouses", p => p.CanEditWarehouses, (p, v) => p.CanEditWarehouses = v),
+            new("canDeleteWarehouses", p => p.CanDeleteWarehouses, (p, v) => p.CanDeleteWarehouses = v),
+        },
+        ["stock"] = new()
+        {
+            new("canViewStockMovements", p => p.CanViewStockMovements, (p, v) => p.CanViewStockMovements = v),
+            new("canCreateStockMovements", p => p.CanCreateStockMovements, (p, v) => p.CanCreateStockMovements = v),
+        },
+        ["sales"] = new()
+        {
+            new("canViewSalesOrders", p => p.CanViewSalesOrders, (p, v) => p.CanViewSalesOrders = v),
+            new("canCreateSalesOrders", p => p.CanCreateSalesOrders, (p, v) => p.CanCreateSalesOrders = v),
+            new("canConfirmSalesOrders", p => p.CanConfirmSalesOrders, (p, v) => p.CanConfirmSalesOrders = v),
+            new("canCancelSalesOrders", p => p.CanCancelSalesOrders, (p, v) => p.CanCancelSalesOrders = v),
+            new("canViewSalesOrderPricing", p => p.CanViewSalesOrderPricing, (p, v) => p.CanViewSalesOrderPricing = v),
+            new("canManageSalesOrderFulfillment", p => p.CanManageSalesOrderFulfillment, (p, v) => p.CanManageSalesOrderFulfillment = v),
+        },
+        ["invoices"] = new()
+        {
+            new("canViewInvoices", p => p.CanViewInvoices, (p, v) => p.CanViewInvoices = v),
+            new("canCreateInvoices", p => p.CanCreateInvoices, (p, v) => p.CanCreateInvoices = v),
+            new("canIssueInvoices", p => p.CanIssueInvoices, (p, v) => p.CanIssueInvoices = v),
+            new("canCancelInvoices", p => p.CanCancelInvoices, (p, v) => p.CanCancelInvoices = v),
+            new("canUseQuickSale", p => p.CanUseQuickSale, (p, v) => p.CanUseQuickSale = v),
+        },
+        ["einvoice"] = new()
+        {
+            new("canViewEInvoice", p => p.CanViewEInvoice, (p, v) => p.CanViewEInvoice = v),
+            new("canSendEInvoice", p => p.CanSendEInvoice, (p, v) => p.CanSendEInvoice = v),
+            new("canCancelEInvoice", p => p.CanCancelEInvoice, (p, v) => p.CanCancelEInvoice = v),
+        },
+        ["reports"] = new()
+        {
+            new("canViewReports", p => p.CanViewReports, (p, v) => p.CanViewReports = v),
+            new("canViewAdvancedReports", p => p.CanViewAdvancedReports, (p, v) => p.CanViewAdvancedReports = v),
+            new("canExportReports", p => p.CanExportReports, (p, v) => p.CanExportReports = v),
+        },
+        ["settings"] = new()
+        {
+            new("canViewSettingsProfile", p => p.CanViewSettingsProfile, (p, v) => p.CanViewSettingsProfile = v),
+            new("canAccessSettingsCompany", p => p.CanAccessSettingsCompany, (p, v) => p.CanAccessSettingsCompany = v),
+            new("canManageCompanyProfile", p => p.CanManageCompanyProfile, (p, v) => p.CanManageCompanyProfile = v),
+            new("canAccessSettingsGeneral", p => p.CanAccessSettingsGeneral, (p, v) => p.CanAccessSettingsGeneral = v),
+            new("canAccessSettingsMenu", p => p.CanAccessSettingsMenu, (p, v) => p.CanAccessSettingsMenu = v),
+            new("canAccessSettingsTelegram", p => p.CanAccessSettingsTelegram, (p, v) => p.CanAccessSettingsTelegram = v),
+            new("canManageSettings", p => p.CanManageSettings, (p, v) => p.CanManageSettings = v),
+        },
+        ["system"] = new()
+        {
+            new("canImportData", p => p.CanImportData, (p, v) => p.CanImportData = v),
+            new("canManageUsers", p => p.CanManageUsers, (p, v) => p.CanManageUsers = v),
+            new("canViewActivityLogs", p => p.CanViewActivityLogs, (p, v) => p.CanViewActivityLogs = v),
+            new("canViewNotifications", p => p.CanViewNotifications, (p, v) => p.CanViewNotifications = v),
+            new("canUseGlobalSearch", p => p.CanUseGlobalSearch, (p, v) => p.CanUseGlobalSearch = v),
+        },
+    };
+}

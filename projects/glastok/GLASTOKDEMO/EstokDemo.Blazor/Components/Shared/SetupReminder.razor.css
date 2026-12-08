@@ -1,0 +1,7 @@
+.setup-reminder__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--gs-space-2, 0.5rem);
+}

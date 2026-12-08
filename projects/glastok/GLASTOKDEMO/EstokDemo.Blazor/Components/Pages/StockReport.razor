@@ -1,0 +1,631 @@
+@page "/reports/stock"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Shared.Services
+@using EstokDemo.Blazor.Services
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.WebUtilities
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@inject IJSRuntime JSRuntime
+@implements IDisposable
+
+<PageTitle>@L.T("stockReport.title") - Stok Yönetim Sistemi</PageTitle>
+
+@if (!_canViewReports)
+{
+    <PageShell Title="@L.T("stockReport.title")" Subtitle="@L.T("stockReport.subtitle")">
+        <EmptyState Title="@L.T("stockReport.title")"
+                    Description="@L.T("common.unexpectedError")"
+                    IconName="AlertCircleIcon" />
+    </PageShell>
+}
+else
+{
+    <PageShell Title="@L.T("stockReport.title")" Subtitle="@L.T("stockReport.subtitle")">
+
+        <Tabs ActiveKey="@_activeTab" OnTabChanged="OnTabChanged">
+
+            @* ---- ALL STOCK TAB ---- *@
+            <Tab Key="all" Title="@L.T("stockReport.tab.all")">
+                <div class="stock-report__tab-body">
+
+                    @SearchBar
+
+                    @if (_errorMessage is not null)
+                    {
+                        @ErrorAlert
+                    }
+
+                    <ResponsiveTable Items="_allItems"
+                                     TItem="StockReportDto"
+                                     Loading="_loading"
+                                     RowKey="@(r => (object)$"a-{r.ProductId}-{r.WarehouseId}")"
+                                     SwitchAtPx="1024"
+                                     Caption="@L.T("stockReport.stockLevels")">
+                        <Columns>
+                            <Column TItem="StockReportDto" Title="@L.T("stockReport.col.product")">
+                                <Template Context="r">
+                                    <div class="stock-report__product">
+                                        <span class="stock-report__product-name">@r.ProductName</span>
+                                    </div>
+                                </Template>
+                            </Column>
+                            <Column TItem="StockReportDto" Title="@L.T("stockReport.col.sku")" Hide="md">
+                                <Template Context="r">
+                                    <span class="gs-mono gs-text-bold">@r.ProductCode</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="StockReportDto" Title="@L.T("stockReport.col.warehouse")" Hide="md">
+                                <Template Context="r">@r.WarehouseName</Template>
+                            </Column>
+                            <Column TItem="StockReportDto" Title="@L.T("stockReport.col.current")" Align="right" Width="110px">
+                                <Template Context="r">
+                                    <span class="gs-mono">@r.Quantity.Qty()</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="StockReportDto" Title="@L.T("stockReport.col.min")" Align="right" Hide="lg" Width="90px">
+                                <Template Context="r">
+                                    <span class="gs-mono gs-text-muted">@r.MinStockLevel.Qty()</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="StockReportDto" Title="@L.T("stockReport.col.status")" Width="140px">
+                                <Template Context="r">
+                                    @StatusBadge(r.Quantity, r.MinStockLevel)
+                                </Template>
+                            </Column>
+                            <Column TItem="StockReportDto" Title="" Width="140px" Align="right">
+                                <Template Context="r">
+                                    @if (_canCreateStockMovements && r.IsLowStock)
+                                    {
+                                        var deficit = Math.Max(1, r.MinStockLevel - r.Quantity);
+                                        <Button Variant="outline" Size="sm"
+                                                OnClick="@(() => NavigateToAddStock(r.ProductId, r.WarehouseId, deficit))"
+                                                AriaLabel="@L.T("stockReport.actions.addStock")">
+                                            <IconLeft><PlusIcon Size="14" /></IconLeft>
+                                            <ChildContent>@L.T("stockReport.actions.addStock")</ChildContent>
+                                        </Button>
+                                    }
+                                </Template>
+                            </Column>
+                        </Columns>
+                        <MobileCardTemplate Context="r">
+                            <div class="stock-report__mc">
+                                <div class="stock-report__mc-main">
+                                    <strong>@r.ProductName</strong>
+                                    <span class="stock-report__mc-sku gs-mono">@r.ProductCode</span>
+                                </div>
+                                <div class="stock-report__mc-meta">
+                                    <span><strong>@L.T("stockReport.col.warehouse"):</strong> @r.WarehouseName</span>
+                                    <span><strong>@L.T("stockReport.col.current"):</strong> <span class="gs-mono">@r.Quantity.Qty()</span></span>
+                                    <span><strong>@L.T("stockReport.col.min"):</strong> <span class="gs-mono">@r.MinStockLevel.Qty()</span></span>
+                                </div>
+                                <div class="stock-report__mc-footer">
+                                    @StatusBadge(r.Quantity, r.MinStockLevel)
+                                    @if (_canCreateStockMovements && r.IsLowStock)
+                                    {
+                                        var deficit = Math.Max(1, r.MinStockLevel - r.Quantity);
+                                        <Button Variant="outline" Size="sm"
+                                                OnClick="@(() => NavigateToAddStock(r.ProductId, r.WarehouseId, deficit))">
+                                            @L.T("stockReport.actions.addStock")
+                                        </Button>
+                                    }
+                                </div>
+                            </div>
+                        </MobileCardTemplate>
+                        <EmptyTemplate>
+                            @if (!string.IsNullOrEmpty(_searchTerm))
+                            {
+                                <EmptyState Title="@L.T("stockReport.empty.search.title")"
+                                            Description="@L.T("stockReport.empty.search.desc")"
+                                            IconName="SearchIcon"
+                                            Variant="search">
+                                    <PrimaryAction>
+                                        <Button Variant="ghost" OnClick="ClearSearch">@L.T("common.clear")</Button>
+                                    </PrimaryAction>
+                                </EmptyState>
+                            }
+                            else
+                            {
+                                <EmptyState Title="@L.T("stockReport.empty.title")"
+                                            Description="@L.T("stockReport.empty.desc")"
+                                            IconName="PackageIcon" />
+                            }
+                        </EmptyTemplate>
+                    </ResponsiveTable>
+
+                    @if (!_loading && _allTotalCount > 0)
+                    {
+                        <Pagination CurrentPage="_currentPage"
+                                    PageSize="_pageSize"
+                                    TotalItems="_allTotalCount"
+                                    OnPageChanged="OnPageChanged"
+                                    OnPageSizeChanged="OnPageSizeChanged" />
+                    }
+                </div>
+            </Tab>
+
+            @* ---- LOW STOCK TAB ---- *@
+            <Tab Key="low" Title="@L.T("stockReport.tab.low")" Badge="@_lowCount.ToString()">
+                <div class="stock-report__tab-body">
+
+                    @SearchBar
+
+                    @if (_errorMessage is not null)
+                    {
+                        @ErrorAlert
+                    }
+
+                    <ResponsiveTable Items="_lowItems"
+                                     TItem="LowStockReportDto"
+                                     Loading="_loading"
+                                     RowKey="@(r => (object)$"l-{r.ProductId}-{r.WarehouseId}")"
+                                     SwitchAtPx="1024"
+                                     Caption="@L.T("stockReport.lowStockList")">
+                        <Columns>
+                            <Column TItem="LowStockReportDto" Title="@L.T("stockReport.col.product")">
+                                <Template Context="r">
+                                    <div class="stock-report__product">
+                                        <span class="stock-report__product-name">@r.ProductName</span>
+                                        @if (!string.IsNullOrEmpty(r.CategoryName))
+                                        {
+                                            <span class="stock-report__product-category">@r.CategoryName</span>
+                                        }
+                                    </div>
+                                </Template>
+                            </Column>
+                            <Column TItem="LowStockReportDto" Title="@L.T("stockReport.col.sku")" Hide="md">
+                                <Template Context="r">
+                                    <span class="gs-mono gs-text-bold">@r.ProductCode</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="LowStockReportDto" Title="@L.T("stockReport.col.warehouse")" Hide="md">
+                                <Template Context="r">@r.WarehouseName</Template>
+                            </Column>
+                            <Column TItem="LowStockReportDto" Title="@L.T("stockReport.col.current")" Align="right" Width="110px">
+                                <Template Context="r">
+                                    <span class="gs-mono">@r.CurrentStock.Qty()</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="LowStockReportDto" Title="@L.T("stockReport.col.min")" Align="right" Hide="lg" Width="90px">
+                                <Template Context="r">
+                                    <span class="gs-mono gs-text-muted">@r.MinStockLevel.Qty()</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="LowStockReportDto" Title="@L.T("stockReport.col.status")" Width="140px">
+                                <Template Context="r">
+                                    @StatusBadge(r.CurrentStock, r.MinStockLevel)
+                                </Template>
+                            </Column>
+                            <Column TItem="LowStockReportDto" Title="" Width="140px" Align="right">
+                                <Template Context="r">
+                                    @if (_canCreateStockMovements && r.WarehouseId.HasValue)
+                                    {
+                                        var deficit = Math.Max(1, r.Deficit);
+                                        <Button Variant="outline" Size="sm"
+                                                OnClick="@(() => NavigateToAddStock(r.ProductId, r.WarehouseId.Value, deficit))"
+                                                AriaLabel="@L.T("stockReport.actions.addStock")">
+                                            <IconLeft><PlusIcon Size="14" /></IconLeft>
+                                            <ChildContent>@L.T("stockReport.actions.addStock")</ChildContent>
+                                        </Button>
+                                    }
+                                </Template>
+                            </Column>
+                        </Columns>
+                        <MobileCardTemplate Context="r">
+                            <div class="stock-report__mc">
+                                <div class="stock-report__mc-main">
+                                    <strong>@r.ProductName</strong>
+                                    <span class="stock-report__mc-sku gs-mono">@r.ProductCode</span>
+                                    @if (!string.IsNullOrEmpty(r.CategoryName))
+                                    {
+                                        <span class="stock-report__mc-category">@r.CategoryName</span>
+                                    }
+                                </div>
+                                <div class="stock-report__mc-meta">
+                                    <span><strong>@L.T("stockReport.col.warehouse"):</strong> @r.WarehouseName</span>
+                                    <span><strong>@L.T("stockReport.col.current"):</strong> <span class="gs-mono">@r.CurrentStock.Qty()</span></span>
+                                    <span><strong>@L.T("stockReport.col.min"):</strong> <span class="gs-mono">@r.MinStockLevel.Qty()</span></span>
+                                    <span><strong>@L.T("stockReport.missing"):</strong> <span class="gs-mono">@r.Deficit.Qty()</span></span>
+                                </div>
+                                <div class="stock-report__mc-footer">
+                                    @StatusBadge(r.CurrentStock, r.MinStockLevel)
+                                    @if (_canCreateStockMovements && r.WarehouseId.HasValue)
+                                    {
+                                        var deficit = Math.Max(1, r.Deficit);
+                                        <Button Variant="outline" Size="sm"
+                                                OnClick="@(() => NavigateToAddStock(r.ProductId, r.WarehouseId.Value, deficit))">
+                                            @L.T("stockReport.actions.addStock")
+                                        </Button>
+                                    }
+                                </div>
+                            </div>
+                        </MobileCardTemplate>
+                        <EmptyTemplate>
+                            @if (!string.IsNullOrEmpty(_searchTerm))
+                            {
+                                <EmptyState Title="@L.T("stockReport.empty.search.title")"
+                                            Description="@L.T("stockReport.empty.search.desc")"
+                                            IconName="SearchIcon"
+                                            Variant="search">
+                                    <PrimaryAction>
+                                        <Button Variant="ghost" OnClick="ClearSearch">@L.T("common.clear")</Button>
+                                    </PrimaryAction>
+                                </EmptyState>
+                            }
+                            else
+                            {
+                                <EmptyState Title="@L.T("stockReport.empty.low.title")"
+                                            Description="@L.T("stockReport.empty.low.desc")"
+                                            IconName="PackageIcon" />
+                            }
+                        </EmptyTemplate>
+                    </ResponsiveTable>
+
+                    @if (!_loading && _lowCount > 0)
+                    {
+                        <Pagination CurrentPage="_currentPage"
+                                    PageSize="_pageSize"
+                                    TotalItems="_lowCount"
+                                    OnPageChanged="OnPageChanged"
+                                    OnPageSizeChanged="OnPageSizeChanged" />
+                    }
+                </div>
+            </Tab>
+
+        </Tabs>
+
+    </PageShell>
+}
+
+@code {
+    // ---- Data --------------------------------------------------------------
+    private List<StockReportDto> _allItems = new();
+    private List<LowStockReportDto> _lowItems = new();
+    private int _allTotalCount;
+
+    // ---- UI state ----------------------------------------------------------
+    private string _activeTab = "all";
+    private bool _loading = true;
+    private string? _errorMessage;
+    private string _searchTerm = string.Empty;
+    private int _lowCount = 0;
+    private List<WarehouseDto> _warehouses = new();
+    private int? _warehouseId;
+
+    // ---- Pagination (client-side) ------------------------------------------
+    private int _currentPage = 1;
+    private int _pageSize = 20;
+
+    // ---- Permissions -------------------------------------------------------
+    private bool _canViewReports = true;
+    private bool _canExportReports = false;
+    private bool _canCreateStockMovements = false;
+
+    // ---- Search debounce ---------------------------------------------------
+    private System.Threading.Timer? _debounceTimer;
+    private CancellationTokenSource? _reportLoadCts;
+    private long _reportRequestVersion;
+    private bool _disposed;
+
+    // =========================================================================
+    // Reusable RenderFragments — defined with @<text> so the Razor compiler
+    // captures them as RenderFragments rather than C# expressions.
+    // =========================================================================
+    private RenderFragment SearchBar => @<text>
+        <div class="stock-report__filters">
+            <select class="gs-input"
+                    value="@(_warehouseId?.ToString() ?? string.Empty)"
+                    @onchange="OnWarehouseChanged"
+                    aria-label="@L.T("stockReport.col.warehouse")">
+                <option value="">@L.T("common.all")</option>
+                @foreach (var warehouse in _warehouses)
+                {
+                    <option value="@warehouse.Id">@warehouse.Name</option>
+                }
+            </select>
+            <input class="gs-input stock-report__search"
+                   type="search"
+                   inputmode="search"
+                   placeholder="@L.T("stockReport.search.placeholder")"
+                   value="@_searchTerm"
+                   @oninput="OnSearchInput"
+                   aria-label="@L.T("stockReport.search.placeholder")" />
+            @if (!string.IsNullOrEmpty(_searchTerm))
+            {
+                <Button Variant="ghost" OnClick="ClearSearch">@L.T("common.clear")</Button>
+            }
+            @if (_canExportReports)
+            {
+                <Button Variant="outline" OnClick="ExportStockLevels" Disabled="_loading">
+                    Dışa Aktar
+                </Button>
+            }
+        </div>
+    </text>;
+
+    private RenderFragment ErrorAlert => @<text>
+        <AlertBox Variant="danger" Dismissible="true" OnDismiss="() => _errorMessage = null">
+            <div class="gs-flex gs-align-center gs-gap-3">
+                <span>@_errorMessage</span>
+                <Button Variant="outline" Size="sm" OnClick="LoadActiveTab">
+                    <IconLeft><RefreshIcon Size="14" /></IconLeft>
+                    <ChildContent>@L.T("common.retry")</ChildContent>
+                </Button>
+            </div>
+        </AlertBox>
+    </text>;
+
+    private RenderFragment StatusBadge(decimal current, decimal min) => @<text>
+        @if (current <= 0)
+        {
+            <Badge Text="@L.T("stockReport.status.out")" Variant="danger" Size="sm">
+                <Icon><AlertTriangleIcon Size="12" /></Icon>
+            </Badge>
+        }
+        else if (current <= min)
+        {
+            <Badge Text="@L.T("stockReport.status.low")" Variant="warning" Size="sm">
+                <Icon><AlertTriangleIcon Size="12" /></Icon>
+            </Badge>
+        }
+        else
+        {
+            <Badge Text="@L.T("stockReport.status.ok")" Variant="success" Size="sm">
+                <Icon><CheckIcon Size="12" /></Icon>
+            </Badge>
+        }
+    </text>;
+
+    // =========================================================================
+    // Lifecycle
+    // =========================================================================
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        _canViewReports = PermissionService.HasPermission(p => p.CanViewReports);
+        _canExportReports = PermissionService.HasPermission(p => p.CanExportReports);
+        _canCreateStockMovements = PermissionService.HasPermission(p => p.CanCreateStockMovements);
+
+        if (!_canViewReports)
+        {
+            _loading = false;
+            return;
+        }
+
+        var uri = new Uri(Navigation.Uri);
+        if (QueryHelpers.ParseQuery(uri.Query).TryGetValue("tab", out var tabValues))
+        {
+            var tab = tabValues.FirstOrDefault();
+            if (string.Equals(tab, "low", StringComparison.OrdinalIgnoreCase))
+                _activeTab = "low";
+        }
+
+        try
+        {
+            _warehouses = await ApiService.GetWarehousesAsync();
+        }
+        catch
+        {
+            _warehouses = new();
+        }
+
+        await LoadAll();
+        if (_activeTab == "low")
+            await LoadLow();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _debounceTimer?.Dispose();
+        _reportLoadCts?.Cancel();
+        _reportLoadCts?.Dispose();
+    }
+
+    // =========================================================================
+    // Event handlers
+    // =========================================================================
+    private async Task OnTabChanged(string key)
+    {
+        if (string.Equals(key, _activeTab, StringComparison.Ordinal)) return;
+        _activeTab = key;
+        _currentPage = 1;
+        await LoadActiveTab();
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString() ?? string.Empty;
+        // Reset to first page on every keystroke so search results show from the top.
+        _searchTerm = value;
+        _currentPage = 1;
+        InvalidateFilterResults();
+
+        _debounceTimer?.Dispose();
+        _debounceTimer = new System.Threading.Timer(_ =>
+        {
+            if (_disposed) return;
+            try { InvokeAsync(LoadActiveTab); }
+            catch (ObjectDisposedException) { }
+        }, null, 300, Timeout.Infinite);
+    }
+
+    private async Task ClearSearch()
+    {
+        _searchTerm = string.Empty;
+        _currentPage = 1;
+        InvalidateFilterResults();
+        await LoadActiveTab();
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        _currentPage = page;
+        await LoadActiveTab();
+    }
+
+    private async Task OnPageSizeChanged(int size)
+    {
+        _pageSize = size;
+        _currentPage = 1;
+        await LoadActiveTab();
+    }
+
+    private async Task OnWarehouseChanged(ChangeEventArgs args)
+    {
+        _warehouseId = int.TryParse(args.Value?.ToString(), out var value) ? value : null;
+        _currentPage = 1;
+        InvalidateFilterResults();
+        await LoadActiveTab();
+    }
+
+    private void InvalidateFilterResults()
+    {
+        _reportLoadCts?.Cancel();
+        Interlocked.Increment(ref _reportRequestVersion);
+        _allItems = new();
+        _lowItems = new();
+        _allTotalCount = 0;
+        _lowCount = 0;
+        _loading = true;
+        StateHasChanged();
+    }
+
+    // =========================================================================
+    // Data loaders
+    // =========================================================================
+    private Task LoadActiveTab() =>
+        _activeTab == "low" ? LoadLow() : LoadAll();
+
+    private async Task LoadAll()
+    {
+        var (requestVersion, cancellationToken) = BeginReportRequest();
+        _loading = true;
+        _errorMessage = null;
+        _allItems = new();
+        try
+        {
+            var result = await ApiService.GetStockLevelsPageAsync(
+                _currentPage, _pageSize, _warehouseId, _searchTerm, cancellationToken);
+            if (requestVersion != _reportRequestVersion)
+                return;
+            _allItems = result.Items;
+            _allTotalCount = result.TotalCount;
+
+            // Refresh low-stock count so the tab badge stays accurate.
+            try
+            {
+                var lowResult = await ApiService.GetLowStockPageAsync(
+                    pageSize: 1,
+                    warehouseId: _warehouseId,
+                    search: _searchTerm,
+                    cancellationToken: cancellationToken);
+                if (requestVersion != _reportRequestVersion)
+                    return;
+                _lowCount = lowResult?.TotalCount ?? 0;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+            }
+            catch
+            {
+                // Badge count is best-effort — surface only the primary load failure.
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (requestVersion != _reportRequestVersion)
+                return;
+            _allItems = new();
+            _errorMessage = UiErrors.Format(ex, L, "stockreport.load", L.T("stockReport.load.error"));
+            Toasts.Error(_errorMessage);
+        }
+        finally
+        {
+            if (requestVersion == _reportRequestVersion)
+                _loading = false;
+        }
+    }
+
+    private async Task LoadLow()
+    {
+        var (requestVersion, cancellationToken) = BeginReportRequest();
+        _loading = true;
+        _errorMessage = null;
+        _lowItems = new();
+        try
+        {
+            var result = await ApiService.GetLowStockPageAsync(
+                _currentPage, _pageSize, _warehouseId, _searchTerm, cancellationToken);
+            if (requestVersion != _reportRequestVersion)
+                return;
+            _lowItems = result?.Items ?? new List<LowStockReportDto>();
+            _lowCount = result?.TotalCount ?? _lowItems.Count;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (requestVersion != _reportRequestVersion)
+                return;
+            _lowItems = new();
+            _errorMessage = UiErrors.Format(ex, L, "stockreport.load", L.T("stockReport.load.error"));
+            Toasts.Error(_errorMessage);
+        }
+        finally
+        {
+            if (requestVersion == _reportRequestVersion)
+                _loading = false;
+        }
+    }
+
+    private (long RequestVersion, CancellationToken CancellationToken) BeginReportRequest()
+    {
+        _reportLoadCts?.Cancel();
+        _reportLoadCts?.Dispose();
+        _reportLoadCts = new CancellationTokenSource();
+        return (
+            Interlocked.Increment(ref _reportRequestVersion),
+            _reportLoadCts.Token);
+    }
+
+    private async Task ExportStockLevels()
+    {
+        try
+        {
+            var query = new List<string>();
+            if (_warehouseId.HasValue)
+                query.Add($"warehouseId={_warehouseId.Value}");
+            if (!string.IsNullOrWhiteSpace(_searchTerm))
+                query.Add($"search={Uri.EscapeDataString(_searchTerm)}");
+            var url = "/downloads/stock-report"
+                + (query.Count == 0 ? string.Empty : "?" + string.Join("&", query));
+            await JSRuntime.InvokeVoidAsync(
+                "glasstockDownloads.downloadAuthorizedStream",
+                url,
+                $"stok-raporu-{DateTime.Now:yyyyMMdd}.csv");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "stockreport.export", L.T("common.unexpectedError")));
+        }
+    }
+
+    // =========================================================================
+    // Navigation
+    // =========================================================================
+    private void NavigateToAddStock(int productId, int warehouseId, decimal quantity)
+    {
+        if (!_canCreateStockMovements) return;
+        Navigation.NavigateTo(
+            $"/stock-movements/new?productId={productId}&warehouseId={warehouseId}&quantity={quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+    }
+}

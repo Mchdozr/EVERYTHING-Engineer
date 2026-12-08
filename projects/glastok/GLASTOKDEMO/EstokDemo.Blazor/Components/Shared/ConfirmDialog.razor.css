@@ -1,0 +1,179 @@
+/*
+   ConfirmDialog scoped styles.
+   Tokens come from glasstock-design-system.css; do not hard-code colors.
+   Mobile (<768px): full-screen sheet. Tablet+ (>=768px): centered modal.
+*/
+
+.gs-confirm-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(13, 13, 13, 0.55);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: var(--gs-z-modal, 1050);
+    padding: var(--gs-space-4, 16px);
+    /* Wave 1 polish: backdrop fades on the canonical fast duration so the
+       overlay reads as "settling in" rather than instant pop. */
+    animation: gs-confirm-fadein var(--gs-duration-fast, 180ms)
+        var(--gs-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.gs-confirm-dialog {
+    background: var(--gs-surface);
+    border: 2px solid var(--gs-border);
+    border-radius: var(--gs-radius-lg, 12px);
+    padding: var(--gs-space-8, 32px);
+    max-width: 440px;
+    width: 100%;
+    text-align: center;
+    box-shadow: var(--gs-shadow-lg);
+    /* Wave 1 polish: scale-from-0.95 + fade-in at 180ms ease-out — feels
+       confident without being bouncy. Spring would over-promise on a
+       confirmation dialog. */
+    animation: gs-confirm-scalein var(--gs-duration-fast, 180ms)
+        var(--gs-ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+    /* Reset focus outline on the dialog container itself when JS focuses it */
+    outline: none;
+}
+
+.gs-confirm-dialog__icon {
+    margin-bottom: var(--gs-space-4, 16px);
+    display: flex;
+    justify-content: center;
+}
+
+.gs-confirm-dialog__title {
+    font-family: var(--gs-font-heading, "Space Grotesk", sans-serif);
+    font-size: var(--gs-text-xl, 20px);
+    font-weight: 700;
+    color: var(--gs-text);
+    margin: 0 0 var(--gs-space-2, 8px) 0;
+    line-height: 1.3;
+}
+
+.gs-confirm-dialog__message {
+    font-size: var(--gs-text-base, 14px);
+    color: var(--gs-text-muted);
+    margin: 0 0 var(--gs-space-4, 16px) 0;
+    line-height: 1.5;
+}
+
+.gs-confirm-dialog__details {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md, 8px);
+    padding: var(--gs-space-3, 12px) var(--gs-space-4, 16px);
+    margin-bottom: var(--gs-space-6, 24px);
+    text-align: left;
+    font-size: var(--gs-text-sm, 13px);
+    color: var(--gs-text-muted);
+}
+
+.gs-confirm-dialog__actions {
+    display: flex;
+    gap: var(--gs-space-3, 12px);
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.gs-confirm-dialog__actions .gs-btn {
+    min-width: 120px;
+    min-height: 44px; /* WCAG 2.5.5 */
+}
+
+.gs-spinner--sm {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: 50%;
+    animation: gs-confirm-spin 0.6s linear infinite;
+    margin-right: var(--gs-space-2, 8px);
+    vertical-align: middle;
+}
+
+@keyframes gs-confirm-fadein {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes gs-confirm-scalein {
+    from {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes gs-confirm-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* Mobile: full-screen sheet from bottom */
+@media (max-width: 767.98px) {
+    .gs-confirm-overlay {
+        padding: 0;
+        align-items: flex-end;
+    }
+
+    .gs-confirm-dialog {
+        max-width: 100%;
+        width: 100%;
+        border-radius: var(--gs-radius-lg, 12px) var(--gs-radius-lg, 12px) 0 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+        padding: var(--gs-space-6, 24px) var(--gs-space-5, 20px);
+        padding-bottom: calc(
+            var(--gs-space-6, 24px) + env(safe-area-inset-bottom, 0px)
+        );
+        max-height: 92dvh;
+        overflow-y: auto;
+        animation: gs-confirm-slideup 0.22s ease;
+    }
+
+    .gs-confirm-dialog__actions {
+        flex-direction: column-reverse;
+    }
+
+    .gs-confirm-dialog__actions .gs-btn {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+@keyframes gs-confirm-slideup {
+    from {
+        opacity: 0;
+        transform: translateY(40px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    /* Keep an opacity-only fade so the dialog still reads as "appearing"
+       without any transform — respects user's vestibular comfort. */
+    .gs-confirm-overlay,
+    .gs-confirm-dialog {
+        animation: gs-confirm-fadein 0.01ms linear !important;
+        transform: none !important;
+    }
+}

@@ -1,0 +1,228 @@
+/* Tabs component — global */
+
+.gs-tabs.gs-tabs--underline,
+.gs-tabs.gs-tabs--pills,
+.gs-tabs.gs-tabs--buttons,
+.gs-tabs[class*="gs-tabs--rm-"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-4);
+    border-bottom: none;
+    margin-bottom: 0;
+    font-family: var(--gs-font-sans);
+}
+
+.gs-tabs__registry-host {
+    /* Children render here only so they execute their lifecycle and register
+       with the parent. The element itself is invisible & non-interactive. */
+    display: none;
+}
+
+.gs-tabs__header {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: var(--gs-space-1);
+    width: 100%;
+    max-width: 100%;
+    border-bottom: 1px solid var(--gs-border);
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+}
+
+.gs-tabs__tab {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    padding: var(--gs-space-3) var(--gs-space-4);
+    min-height: 40px;
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-sm);
+    font-weight: 600;
+    color: var(--gs-text-muted);
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition:
+        color var(--gs-transition-fast),
+        background-color var(--gs-transition-fast),
+        border-color var(--gs-transition-fast);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .gs-tabs__tab:hover:not([disabled]) {
+        color: var(--gs-text);
+    }
+}
+
+.gs-tabs__tab:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: -2px;
+}
+
+.gs-tabs__tab--active {
+    color: var(--gs-primary);
+    border-bottom-color: var(--gs-primary);
+}
+
+.gs-tabs__tab--disabled,
+.gs-tabs__tab[disabled] {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.gs-tabs__tab-icon {
+    display: inline-flex;
+    align-items: center;
+}
+
+.gs-tabs__tab-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 var(--gs-space-2);
+    font-size: var(--gs-text-xs);
+    font-weight: 700;
+    color: var(--gs-bg);
+    background-color: var(--gs-primary);
+    border-radius: var(--gs-radius-full);
+}
+
+.gs-tabs__panels {
+    display: block;
+    width: 100%;
+}
+
+.gs-tabs__panel {
+    outline: none;
+}
+
+.gs-tabs__panel:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+    border-radius: var(--gs-radius-sm);
+}
+
+/* Pills variant ---------------------------------------------------------- */
+.gs-tabs--pills .gs-tabs__header {
+    border-bottom: none;
+    gap: var(--gs-space-2);
+}
+
+.gs-tabs--pills .gs-tabs__tab {
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-full);
+    background-color: var(--gs-bg);
+}
+
+.gs-tabs--pills .gs-tabs__tab--active {
+    color: var(--gs-bg);
+    background-color: var(--gs-primary);
+    border-color: var(--gs-primary);
+}
+
+/* Buttons variant -------------------------------------------------------- */
+.gs-tabs--buttons .gs-tabs__header {
+    border-bottom: none;
+    gap: var(--gs-space-2);
+}
+
+.gs-tabs--buttons .gs-tabs__tab {
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+    background-color: var(--gs-bg);
+}
+
+.gs-tabs--buttons .gs-tabs__tab--active {
+    color: var(--gs-text);
+    background-color: var(--gs-surface);
+    border-color: var(--gs-primary);
+}
+
+/* Mobile select fallback (only visible when ResponsiveMode="select") ----- */
+.gs-tabs__select-label--mobile {
+    /* Visually hidden but available to screen readers. */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.gs-tabs__select--mobile {
+    display: none;
+    width: 100%;
+    height: 44px;
+    padding: 0 var(--gs-space-3);
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-base);
+    color: var(--gs-text);
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+}
+
+.gs-tabs__select--mobile:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+    border-color: var(--gs-primary);
+}
+
+/* Mobile tweaks ---------------------------------------------------------- */
+@media (max-width: 767px) {
+    .gs-tabs__tab {
+        /* WCAG 2.5.5 touch target. */
+        min-height: 44px;
+        padding: var(--gs-space-3) var(--gs-space-4);
+    }
+
+    /* "stack" mode wraps the strip onto multiple lines. */
+    .gs-tabs--rm-stack .gs-tabs__header {
+        flex-wrap: wrap;
+        overflow: visible;
+    }
+
+    /* "select" mode hides the strip entirely and shows the native <select>. */
+    .gs-tabs--rm-select .gs-tabs__header {
+        display: none;
+    }
+
+    .gs-tabs--rm-select .gs-tabs__select--mobile {
+        display: block;
+    }
+}
+
+/* glasstock-design-system.css .gs-tabs — düz .gs-tab listesi; bileşen yapısını ezmesin */
+div.gs-tabs[class*="gs-tabs--"] {
+    display: flex !important;
+    flex-direction: column !important;
+    flex-wrap: nowrap !important;
+    gap: var(--gs-space-4) !important;
+    border-bottom: none !important;
+    margin-bottom: 0 !important;
+    overflow: visible !important;
+}
+
+div.gs-tabs[class*="gs-tabs--"] .gs-tabs__header {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    align-items: stretch !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+}

@@ -1,0 +1,319 @@
+@page "/admin/product-file-import"
+@layout MainLayout
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject IJSRuntime JS
+@inject ToastService Toasts
+
+<PageTitle>@L.T("productfile.title")</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <NotAuthorized>
+        <PageShell Title="@L.T("productfile.title")">
+            <DashboardCard Title="@L.T("common.error")">
+                <p class="gs-text-muted">@L.T("common.notAuthorized")</p>
+            </DashboardCard>
+        </PageShell>
+    </NotAuthorized>
+    <Authorized>
+        <PageShell Title="@L.T("productfile.title")"
+                   Subtitle="@L.T("productfile.subtitle")"
+                   BreadcrumbItems="@_crumbs">
+            <DashboardCard Title="@L.T("productfile.title")">
+                <p class="productfile__help">@L.T("productfile.help")</p>
+
+                <div class="productfile__grid">
+                    <FormField Label="@L.T("productfile.category")" Required="true">
+                        <select class="gs-select" @bind="selectedCategoryId" disabled="@(_busy || _loadingCategories)">
+                            <option value="0">@L.T("import.selectCategory")</option>
+                            @foreach (var category in _categories)
+                            {
+                                <option value="@category.Id">@category.Name</option>
+                            }
+                        </select>
+                    </FormField>
+
+                    <FormField Label="@L.T("productfile.pick")" Required="true">
+                        <InputFile class="productfile__file" OnChange="OnFileSelected" accept=".xlsx,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" disabled="@_busy" />
+                        @if (!string.IsNullOrEmpty(_fileName))
+                        {
+                            <p class="productfile__file-name">@_fileName</p>
+                        }
+                    </FormField>
+                </div>
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <div class="productfile__alert">
+                        <AlertBox Variant="danger" Message="@_error" />
+                    </div>
+                }
+
+                <div class="productfile__actions">
+                    <Button Variant="outline" OnClick="DownloadTemplate" Disabled="_busy">
+                        @L.T("productfile.template")
+                    </Button>
+                    <Button Variant="primary" OnClick="ImportAsync" Loading="_busy" Disabled="@(_fileBytes is null || _preview is null || selectedCategoryId <= 0)">
+                        @L.T("productfile.upload")
+                    </Button>
+                </div>
+            </DashboardCard>
+
+            @* İÇE-03: içe aktarmadan önce ön izleme; başlık satırı ve sütun eşlemesi seçilebilir. *@
+            @if (_previewing)
+            {
+                <DashboardCard Title="@L.T("productfile.preview.title")">
+                    <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="4" Columns="5" />
+                </DashboardCard>
+            }
+            else if (_preview != null)
+            {
+                <DashboardCard Title="@L.T("productfile.preview.title")">
+                    <p>@string.Format(L.T("productfile.preview.summary"), _preview.TotalRows, _preview.ErrorRows, _preview.Rows.Count)</p>
+                    @if (_preview.HeaderRow == null)
+                    {
+                        <AlertBox Variant="warning">@L.T("productfile.preview.noHeader")</AlertBox>
+                    }
+
+                    <div class="productfile__grid">
+                        <FormField Label="@L.T("productfile.preview.header")">
+                            <select class="gs-select" value="@HeaderChoiceValue" @onchange="OnHeaderRowChanged" disabled="@_busy">
+                                <option value="auto">@L.T("productfile.preview.header.auto")</option>
+                                <option value="0">@L.T("productfile.preview.header.none")</option>
+                                @for (var row = 1; row <= 15; row++)
+                                {
+                                    <option value="@row">@string.Format(L.T("productfile.preview.header.row"), row)</option>
+                                }
+                            </select>
+                        </FormField>
+                    </div>
+
+                    @if (_preview.HeaderCells.Count > 0)
+                    {
+                        <h3 class="productfile__subtitle">@L.T("productfile.preview.columns")</h3>
+                        <div class="productfile__mapping">
+                            @foreach (var field in MappedFields)
+                            {
+                                <FormField Label="@L.T($"productfile.field.{field}")">
+                                    <select class="gs-select" value="@ColumnValue(field)" @onchange="@(e => OnColumnChanged(field, e))" disabled="@_busy">
+                                        <option value="-1">@L.T("productfile.preview.column.unused")</option>
+                                        @for (var column = 0; column < _preview.HeaderCells.Count; column++)
+                                        {
+                                            <option value="@column">@($"{column + 1}: {_preview.HeaderCells[column]}")</option>
+                                        }
+                                    </select>
+                                </FormField>
+                            }
+                        </div>
+                    }
+
+                    <div class="productfile__preview-table">
+                        <table class="gs-table">
+                            <thead>
+                                <tr>
+                                    <th>@L.T("productfile.preview.col.row")</th>
+                                    <th>@L.T("productfile.field.code")</th>
+                                    <th>@L.T("productfile.field.name")</th>
+                                    <th>@L.T("productfile.field.price")</th>
+                                    <th>@L.T("productfile.field.barcode")</th>
+                                    <th>@L.T("productfile.field.category")</th>
+                                    <th>@L.T("productfile.field.unit")</th>
+                                    <th>@L.T("productfile.preview.col.error")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var row in _preview.Rows)
+                                {
+                                    <tr class="@(row.ParseError != null ? "productfile__row--error" : null)">
+                                        <td>@row.RowNumber</td>
+                                        <td>@row.Code</td>
+                                        <td>@row.Name</td>
+                                        <td>@row.UnitPrice.ToString("N2")</td>
+                                        <td>@row.Barcode</td>
+                                        <td>@row.CategoryName</td>
+                                        <td>@row.UnitName</td>
+                                        <td>@row.ParseError</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </DashboardCard>
+            }
+
+            @if (_result != null)
+            {
+                <DashboardCard Title="@L.T("productfile.title")">
+                    <p>@string.Format(L.T("productfile.imported"), _result.ImportedCount)</p>
+                    @if (_result.FailedCount > 0)
+                    {
+                        <p>@string.Format(L.T("productfile.failed"), _result.FailedCount)</p>
+                        <ul class="productfile__failures">
+                            @foreach (var failure in _result.Failures)
+                            {
+                                <li>@failure.RowNumber — @failure.Code @failure.Name: @failure.Error</li>
+                            }
+                        </ul>
+                    }
+                    @if (_result.ImportedCount > 0)
+                    {
+                        <a class="productfile__link" href="/products">@L.T("nav.products")</a>
+                    }
+                </DashboardCard>
+            }
+        </PageShell>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private readonly List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+    private List<CategoryDto> _categories = new();
+    private int selectedCategoryId;
+    private string? _fileName;
+    // İÇE-03: dosya bir kez okunur; ön izleme ve içe aktarma aynı içerikle yapılır.
+    private byte[]? _fileBytes;
+    private ProductFilePreviewDto? _preview;
+    private bool _previewing;
+    private int? _headerRow;                                   // null = otomatik, 0 = başlık yok
+    private readonly Dictionary<string, int> _columns = new(); // elle seçilen sütunlar (-1 = kullanma)
+
+    private static readonly string[] MappedFields = ["code", "name", "price", "barcode", "category", "unit", "min", "description"];
+
+    private string HeaderChoiceValue => _headerRow?.ToString() ?? "auto";
+
+    private int ColumnValue(string field) =>
+        _columns.TryGetValue(field, out var column) ? column
+        : _preview?.Columns.TryGetValue(field, out var detected) == true ? detected
+        : -1;
+    private bool _busy;
+    private bool _loadingCategories = true;
+    private string? _error;
+    private ProductFileImportResultDto? _result;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _crumbs.Add(new Breadcrumb.BreadcrumbItem(L.T("nav.home"), "/"));
+        _crumbs.Add(new Breadcrumb.BreadcrumbItem(L.T("nav.products"), "/products"));
+        _crumbs.Add(new Breadcrumb.BreadcrumbItem(L.T("productfile.title")));
+        try
+        {
+            _categories = await ApiService.GetCategoriesAsync() ?? new();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loadingCategories = false;
+        }
+    }
+
+    private async Task OnFileSelected(InputFileChangeEventArgs args)
+    {
+        _fileName = args.File.Name;
+        _error = null;
+        _result = null;
+        _preview = null;
+        _fileBytes = null;
+        _headerRow = null;
+        _columns.Clear();
+        try
+        {
+            await using var stream = args.File.OpenReadStream(10 * 1024 * 1024);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            _fileBytes = buffer.ToArray();
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+            return;
+        }
+
+        await RefreshPreviewAsync();
+    }
+
+    private async Task RefreshPreviewAsync()
+    {
+        if (_fileBytes is null || _fileName is null)
+            return;
+
+        _previewing = true;
+        _error = null;
+        try
+        {
+            _preview = await ApiService.PreviewProductFileAsync(
+                new MemoryStream(_fileBytes), _fileName, _headerRow, _columns.Count > 0 ? _columns : null);
+        }
+        catch (Exception ex)
+        {
+            _preview = null;
+            _error = ex.Message;
+        }
+        finally
+        {
+            _previewing = false;
+        }
+    }
+
+    private async Task OnHeaderRowChanged(ChangeEventArgs e)
+    {
+        var value = e.Value?.ToString();
+        _headerRow = int.TryParse(value, out var row) ? row : null;
+        // Sütun numaraları başlık satırına göredir; başlık değişince elle seçimler sıfırlanır.
+        _columns.Clear();
+        await RefreshPreviewAsync();
+    }
+
+    private async Task OnColumnChanged(string field, ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var column))
+            return;
+        // Seçili başlık satırını koru (otomatik algılanmışsa sabitle).
+        _headerRow ??= _preview?.HeaderRow;
+        _columns[field] = column;
+        await RefreshPreviewAsync();
+    }
+
+    private async Task ImportAsync()
+    {
+        if (_fileBytes is null || _fileName is null || selectedCategoryId <= 0)
+            return;
+
+        _busy = true;
+        _error = null;
+        _result = null;
+        try
+        {
+            _result = await ApiService.ImportProductFileAsync(
+                new MemoryStream(_fileBytes), _fileName, selectedCategoryId,
+                _headerRow, _columns.Count > 0 ? _columns : null);
+            Toasts.Success(string.Format(L.T("productfile.imported"), _result.ImportedCount));
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DownloadTemplate()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(
+                "glasstockDownloads.downloadAuthorizedStream",
+                "/downloads/product-import-template",
+                "urun-ice-aktar.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+    }
+}

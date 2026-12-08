@@ -1,0 +1,1077 @@
+/* =========================================
+   Global Styles - Pencil Design System
+   App-level overrides only.
+   Tokens (:root, [data-theme="light"]) live in css/glasstock-design-system.css.
+   ========================================= */
+
+/* =========================================
+   Base Styles
+   ========================================= */
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    /* WHY removed height:100dvh + overflow:hidden:
+       The previous "app shell" layout locked the viewport and relied on
+       inner containers (.gs-content + .nav-main) to scroll. On some
+       trackpads / mouse setups wheel events never reached the inner
+       container and the page felt frozen — users couldn't scroll down
+       to the bottom of the sidebar or main content. Allowing the body
+       to scroll lets the browser handle wheel/touch natively; the
+       sidebar + topbar are still pinned via position:fixed/sticky in
+       MainLayout.razor.css. */
+    min-height: 100vh;
+    min-height: 100dvh;
+    overscroll-behavior-x: none;
+}
+
+html {
+    /* 16px base — required so iOS Safari does not auto-zoom on input focus.
+       Component-level mobile token bumps in design-system.css adjust --gs-text-* on small screens. */
+    font-size: 16px;
+}
+
+body {
+    /* Background, font-family, color and line-height come from design-system.css.
+       Keeping only behaviors not present there. */
+    overscroll-behavior-x: none;
+}
+
+/* =========================================
+   Typography
+   Element-level h1–h6, line-height ladder and weight tokens are
+   defined in css/glasstock-design-system.css. This block keeps only
+   app-level concerns (focus reset, fallback face for non-heading text,
+   small/label class fallbacks) — sizes/weights deferred to tokens.
+   ========================================= */
+
+h1:focus {
+    outline: none;
+}
+
+p,
+span,
+div {
+    font-family: var(--gs-font-sans);
+}
+
+small,
+.label,
+.text-label {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-sm);
+    font-weight: var(--gs-weight-semibold);
+    letter-spacing: var(--gs-tracking-wide);
+}
+
+/* =========================================
+   Cards
+   ========================================= */
+
+.card,
+.gs-card {
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    padding: var(--gs-space-6);
+}
+
+/* =========================================
+   Buttons
+   ========================================= */
+
+.btn,
+.gs-btn,
+button[type="submit"] {
+    font-family: var(--gs-font-heading);
+    font-size: 12px;
+    font-weight: 700;
+    padding: var(--gs-space-3) var(--gs-space-6);
+    border-radius: var(--gs-radius-sm);
+    cursor: pointer;
+    transition:
+        opacity 0.2s ease,
+        transform 0.1s ease;
+    border: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+.btn:hover,
+.gs-btn:hover,
+button[type="submit"]:hover {
+    opacity: 0.9;
+}
+
+.btn:active,
+.gs-btn:active,
+button[type="submit"]:active {
+    transform: scale(0.98);
+}
+
+/* Primary Button */
+.btn-primary,
+.gs-btn-primary,
+button[type="submit"] {
+    background: var(--gs-primary);
+    color: var(--gs-text-inverse);
+}
+
+/* Secondary Button */
+.btn-secondary,
+.gs-btn-secondary {
+    background: transparent;
+    border: 1px solid var(--gs-border);
+    color: var(--gs-text);
+}
+
+.btn-secondary:hover,
+.gs-btn-secondary:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+/* Danger Button */
+.btn-danger,
+.gs-btn-danger {
+    background: var(--gs-danger-bg);
+    color: var(--gs-danger);
+    border: 1px solid var(--gs-danger);
+}
+
+/* Success Button */
+.btn-success,
+.gs-btn-success {
+    background: var(--gs-success-bg);
+    color: var(--gs-success);
+    border: 1px solid var(--gs-success);
+}
+
+/* =========================================
+   Form Inputs
+   ========================================= */
+
+input,
+textarea,
+select,
+.form-control,
+.gs-input {
+    background: var(--bg-row);
+    border: 1px solid var(--gs-border);
+    color: var(--gs-text);
+    padding: var(--gs-space-3) var(--gs-space-4);
+    border-radius: var(--gs-radius-sm);
+    font-family: var(--gs-font-sans);
+    /* 1rem (= 16px now) prevents iOS Safari from auto-zooming on focus. */
+    font-size: 1rem;
+    width: 100%;
+    box-sizing: border-box;
+    transition: border-color 0.2s ease;
+}
+
+input::placeholder,
+textarea::placeholder,
+.form-control::placeholder,
+.gs-input::placeholder {
+    color: var(--gs-text-muted);
+}
+
+input:focus,
+textarea:focus,
+select:focus,
+.form-control:focus,
+.gs-input:focus {
+    outline: none;
+    border-color: var(--gs-primary);
+}
+
+/* Form validation states */
+.valid.modified:not([type="checkbox"]) {
+    outline: 1px solid var(--gs-success);
+}
+
+.invalid {
+    outline: 1px solid var(--gs-danger);
+}
+
+.validation-message {
+    color: var(--gs-danger);
+    font-size: 12px;
+    margin-top: 4px;
+}
+
+/* Login: EditForm renders <form> without Blazor scoped attribute — flex/gap/card must be global */
+#login-form form.login-shell__editform {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-4);
+    padding: var(--gs-space-5) var(--gs-space-4);
+    box-sizing: border-box;
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-lg);
+    box-shadow: var(--gs-shadow-md);
+}
+
+#login-form .login-shell__label {
+    margin: 0;
+}
+
+#login-form .login-shell__logo-img {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+@media (min-width: 1024px) {
+    #login-form form.login-shell__editform {
+        width: 100%;
+        max-width: 420px;
+    }
+}
+
+/* Form Labels */
+label,
+.form-label {
+    font-family: var(--gs-font-heading);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 1px;
+    color: var(--gs-text-muted);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+    display: block;
+}
+
+/* =========================================
+   Tables
+   ========================================= */
+
+table,
+.gs-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid var(--gs-border);
+}
+
+thead,
+.gs-table thead {
+    background: var(--bg-row);
+}
+
+th {
+    font-family: var(--gs-font-heading);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--gs-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    text-align: left;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--gs-border);
+}
+
+tbody tr {
+    background: var(--gs-surface);
+    border-bottom: 1px solid var(--gs-border);
+}
+
+tbody tr:hover {
+    background: rgba(255, 255, 255, 0.02);
+}
+
+td {
+    padding: 12px 16px;
+    font-family: var(--gs-font-sans);
+    font-size: 14px;
+    color: var(--gs-text);
+}
+
+/* =========================================
+   Badges
+   ========================================= */
+
+.badge,
+.gs-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-family: var(--gs-font-heading);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.5px;
+}
+
+.badge-success,
+.gs-badge-success {
+    background: var(--gs-success-bg);
+    color: var(--gs-success);
+}
+
+.badge-warning,
+.gs-badge-warning {
+    background: var(--gs-warning-bg);
+    color: var(--gs-warning);
+}
+
+.badge-danger,
+.gs-badge-danger {
+    background: var(--gs-danger-bg);
+    color: var(--gs-danger);
+}
+
+/* =========================================
+   Layout
+   ========================================= */
+
+.content {
+    padding-top: 1.1rem;
+}
+
+.container {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 0 24px;
+}
+
+/* =========================================
+   Blazor Error Boundary
+   ========================================= */
+
+.blazor-error-boundary {
+    background:
+        url(data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTYiIGhlaWdodD0iNDkiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiIG92ZXJmbG93PSJoaWRkZW4iPjxkZWZzPjxjbGlwUGF0aCBpZD0iY2xpcDAiPjxyZWN0IHg9IjIzNSIgeT0iNTEiIHdpZHRoPSI1NiIgaGVpZ2h0PSI0OSIvPjwvY2xpcFBhdGg+PC9kZWZzPjxnIGNsaXAtcGF0aD0idXJsKCNjbGlwMCkiIHRyYW5zZm9ybT0idHJhbnNsYXRlKC0yMzUgLTUxKSI+PHBhdGggZD0iTTI2My41MDYgNTFDMjY0LjcxNyA1MSAyNjUuODEzIDUxLjQ4MzcgMjY2LjYwNiA1Mi4yNjU4TDI2Ny4wNTIgNTIuNzk4NyAyNjcuNTM5IDUzLjYyODMgMjkwLjE4NSA5Mi4xODMxIDI5MC41NDUgOTIuNzk1IDI5MC42NTYgOTIuOTk2QzI5MC44NzcgOTMuNTEzIDI5MSA5NC4wODE1IDI5MSA5NC42NzgyIDI5MSA5Ny4wNjUxIDI4OS4wMzggOTkgMjg2LjYxNyA5OUwyNDAuMzgzIDk5QzIzNy45NjMgOTkgMjM2IDk3LjA2NTEgMjM2IDk0LjY3ODIgMjM2IDk0LjM3OTkgMjM2LjAzMSA5NC4wODg2IDIzNi4wODkgOTMuODA3MkwyMzYuMzM4IDkzLjAxNjIgMjM2Ljg1OCA5Mi4xMzE0IDI1OS40NzMgNTMuNjI5NCAyNTkuOTYxIDUyLjc5ODUgMjYwLjQwNyA1Mi4yNjU4QzI2MS4yIDUxLjQ4MzcgMjYyLjI5NiA1MSAyNjMuNTA2IDUxWk0yNjMuNTg2IDY2LjAxODNDMjYwLjczNyA2Ni4wMTgzIDI1OS4zMTMgNjcuMTI0NSAyNTkuMzEzIDY5LjMzNyAyNTkuMzEzIDY5LjYxMDIgMjU5LjMzMiA2OS44NjA4IDI1OS4zNzEgNzAuMDg4N0wyNjEuNzk1IDg0LjAxNjEgMjY1LjM4IDg0LjAxNjEgMjY3LjgyMSA2OS43NDc1QzI2Ny44NiA2OS43MzA5IDI2Ny44NzkgNjkuNTg3NyAyNjcuODc5IDY5LjMxNzkgMjY3Ljg3OSA2Ny4xMTgyIDI2Ni40NDggNjYuMDE4MyAyNjMuNTg2IDY2LjAxODNaTTI2My41NzYgODYuMDU0N0MyNjEuMDQ5IDg2LjA1NDcgMjU5Ljc4NiA4Ny4zMDA1IDI1OS43ODYgODkuNzkyMSAyNTkuNzg2IDkyLjI4MzcgMjYxLjA0OSA5My41Mjk1IDI2My41NzYgOTMuNTI5NSAyNjYuMTE2IDkzLjUyOTUgMjY3LjM4NyA5Mi4yODM3IDI2Ny4zODcgODkuNzkyMSAyNjcuMzg3IDg3LjMwMDUgMjY2LjExNiA4Ni4wNTQ3IDI2My41NzYgODYuMDU0N1oiIGZpbGw9IiNGRkU1MDAiIGZpbGwtcnVsZT0iZXZlbm9kZCIvPjwvZz48L3N2Zz4=)
+            no-repeat 1rem/1.8rem,
+        var(--gs-danger-bg);
+    padding: 1rem 1rem 1rem 3.7rem;
+    color: var(--gs-danger);
+    border: 1px solid var(--gs-danger);
+    border-radius: var(--gs-radius-sm);
+}
+
+.blazor-error-boundary::after {
+    content: "An error has occurred.";
+}
+
+/* =========================================
+   Mobile Card Styles
+   ========================================= */
+
+.mobile-card {
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    padding: 1rem;
+    margin-bottom: 1rem;
+}
+
+.mobile-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.mobile-card-title {
+    font-family: var(--gs-font-heading);
+    font-weight: 600;
+    font-size: 1.1rem;
+    color: var(--gs-text);
+    margin: 0;
+}
+
+.mobile-card-body {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.mobile-card-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0.5rem 0;
+}
+
+.mobile-card-label {
+    font-family: var(--gs-font-heading);
+    font-weight: 500;
+    color: var(--gs-text-muted);
+    font-size: 12px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+}
+
+.mobile-card-value {
+    color: var(--gs-text);
+    text-align: right;
+    flex: 1;
+    margin-left: 1rem;
+}
+
+.mobile-card-actions {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--gs-border);
+}
+
+.mobile-card-actions .gs-btn {
+    flex: 1;
+}
+
+/* Mobile/Desktop card view toggle */
+@media (max-width: 767.98px) {
+    .mobile-card-view {
+        display: block;
+    }
+}
+
+@media (min-width: 768px) {
+    .mobile-card-view {
+        display: none;
+    }
+}
+
+/* =========================================
+   Light Theme Overrides
+   Duplicate [data-theme="light"] block removed — single source of truth
+   for theme tokens lives in css/glasstock-design-system.css.
+   Component-level light overrides (card, input, badge, mobile-card,
+   blazor-error-boundary) now resolve via the unified token cascade.
+   ========================================= */
+
+/* =========================================
+   Utility Classes
+   ========================================= */
+
+.text-muted {
+    color: var(--gs-text-muted);
+}
+
+.text-success {
+    color: var(--gs-success);
+}
+
+.text-warning {
+    color: var(--gs-warning);
+}
+
+.text-danger {
+    color: var(--gs-danger);
+}
+
+.bg-surface {
+    background: var(--gs-surface);
+}
+
+.bg-surface-darker {
+    background: var(--bg-row);
+}
+
+/* =========================================
+   Collapsed Sidebar - Global Overrides
+   ========================================= */
+
+/* Hide text, dots, dividers, section labels, user footer in collapsed sidebar.
+   WHY .nav-section / .nav-section-title here: previously the section labels
+   leaked through and produced cropped uppercase fragments mid-icon-strip.
+   Hiding the entire section wrapper keeps the icon column rhythm clean. */
+@media (min-width: 1024px) {
+    #sidebar.gs-sidebar--collapsed .nav-logo-text,
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-text,
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-dot,
+    #sidebar.gs-sidebar--collapsed .nav-user-wrapper,
+    #sidebar.gs-sidebar--collapsed .nav-divider,
+    #sidebar.gs-sidebar--collapsed .nav-divider--full,
+    #sidebar.gs-sidebar--collapsed .nav-section,
+    #sidebar.gs-sidebar--collapsed .nav-section-title,
+    #sidebar.gs-sidebar--collapsed .nav-logo-rule {
+        display: none !important;
+        visibility: hidden !important;
+        width: 0 !important;
+        height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+    }
+}
+
+/* Desktop collapsed rail — wins over design-system .gs-sidebar { width: 260px } */
+@media (min-width: 1024px) {
+    aside#sidebar.gs-sidebar.gs-sidebar--collapsed,
+    #sidebar.gs-sidebar.gs-sidebar--collapsed {
+        width: 72px !important;
+        max-width: 72px !important;
+        min-width: 72px !important;
+    }
+
+    #sidebar.gs-sidebar--collapsed .nav-main,
+    #sidebar.gs-sidebar--collapsed nav.nav-main {
+        width: 100% !important;
+        max-width: 72px !important;
+        box-sizing: border-box !important;
+    }
+}
+
+/* Kill scrollbar completely */
+#sidebar.gs-sidebar--collapsed {
+    overflow: hidden !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+#sidebar.gs-sidebar--collapsed::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+}
+
+/* Logo section */
+#sidebar.gs-sidebar--collapsed .nav-logo-section {
+    height: 72px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    padding: 0 !important;
+}
+
+#sidebar.gs-sidebar--collapsed .nav-logo-link {
+    justify-content: center !important;
+    padding: 0 !important;
+    flex: 0 !important;
+}
+
+#sidebar.gs-sidebar--collapsed .nav-logo-square {
+    width: 36px !important;
+    height: 36px !important;
+}
+
+/* Nav main - icon strip
+   WHY overflow-y:auto (was hidden): even at 72px wide, 12+ icons can
+   exceed viewport height. Allow vertical scroll but keep scrollbar
+   invisible so the icon column reads as a single solid rail. */
+#sidebar.gs-sidebar--collapsed .nav-main,
+#sidebar.gs-sidebar--collapsed nav.nav-main {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 4px !important;
+    padding: 12px 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+#sidebar.gs-sidebar--collapsed .nav-main::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+}
+
+/* Nav items - centered icon boxes.
+   WHY 48x48 square (was 48x44): a true square reads cleaner in the
+   72px column and matches the avatar ring footprint when expanded.
+   WHY position:relative + overflow:visible: enables the CSS tooltip
+   (::after derived from `title`) to escape the icon box. */
+#sidebar.gs-sidebar--collapsed .sidebar-nav-item,
+#sidebar.gs-sidebar--collapsed a.sidebar-nav-item {
+    width: 48px !important;
+    height: 48px !important;
+    min-height: 48px !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    border-radius: 8px !important;
+    border-left: 0 !important;
+    gap: 0 !important;
+    position: relative !important;
+    overflow: visible !important;
+}
+
+#sidebar.gs-sidebar--collapsed .sidebar-nav-item svg {
+    width: 22px !important;
+    height: 22px !important;
+    flex-shrink: 0 !important;
+}
+
+/* Active state: yellow tile background instead of just rail.
+   WHY: at 48px the rail-only treatment is too subtle to spot the
+   active item from across the icon strip. A soft yellow fill plus
+   the existing rail (via NavMenu.razor.css ::before) makes the
+   selection unambiguous. */
+#sidebar.gs-sidebar--collapsed .sidebar-nav-item--active {
+    background: color-mix(
+        in srgb,
+        var(--gs-primary) 18%,
+        transparent
+    ) !important;
+}
+
+#sidebar.gs-sidebar--collapsed .sidebar-nav-item--active svg {
+    color: var(--gs-primary) !important;
+}
+
+/* Hover-only on hover-capable devices: subtle yellow wash. */
+@media (hover: hover) and (pointer: fine) {
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-item:hover {
+        background: color-mix(
+            in srgb,
+            var(--gs-primary) 12%,
+            transparent
+        ) !important;
+    }
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-item:hover svg {
+        color: var(--gs-primary) !important;
+    }
+
+    /* CSS tooltip — pulled from the `title` attribute already on every
+       NavLink. Native title attr also fires (browser delay ~700ms);
+       this CSS variant appears immediately on hover so the icon strip
+       feels labelled without waiting. */
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-item[title]::after {
+        content: attr(title);
+        position: absolute;
+        left: calc(100% + 12px);
+        top: 50%;
+        transform: translateY(-50%);
+        background: var(--gs-surface);
+        color: var(--gs-text);
+        padding: 6px 10px;
+        font-family: var(--gs-font-heading);
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        white-space: nowrap;
+        border: 1px solid var(--gs-border);
+        border-left: 2px solid var(--gs-primary);
+        border-radius: 2px;
+        opacity: 0;
+        pointer-events: none;
+        z-index: var(--gs-z-tooltip, 60);
+        transition:
+            opacity 120ms ease,
+            transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-item[title]:hover::after,
+    #sidebar.gs-sidebar--collapsed
+        .sidebar-nav-item[title]:focus-visible::after {
+        opacity: 1;
+        transform: translateY(-50%) translateX(2px);
+    }
+}
+
+/* Logo monogram tile in collapsed mode: a small yellow-bordered
+   carbon square so the brand is recognisable at 72px. */
+#sidebar.gs-sidebar--collapsed .nav-logo-square {
+    width: 40px !important;
+    height: 40px !important;
+    background: #ffffff !important;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12) !important;
+}
+
+#sidebar.gs-sidebar--collapsed .nav-logo-img {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    object-fit: contain !important;
+}
+
+/* Reduced motion: kill tooltip transition. */
+@media (prefers-reduced-motion: reduce) {
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-item[title]::after {
+        transition: none !important;
+    }
+}
+
+[data-theme="light"] #sidebar.gs-sidebar--collapsed .sidebar-nav-item--active {
+    background: color-mix(
+        in srgb,
+        var(--gs-warning) 22%,
+        transparent
+    ) !important;
+}
+
+[data-theme="light"] #sidebar.gs-sidebar--collapsed .sidebar-nav-item--active svg {
+    color: var(--gs-warning) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    [data-theme="light"] #sidebar.gs-sidebar--collapsed .sidebar-nav-item:hover {
+        background: color-mix(
+            in srgb,
+            var(--gs-warning) 14%,
+            transparent
+        ) !important;
+    }
+    [data-theme="light"] #sidebar.gs-sidebar--collapsed .sidebar-nav-item:hover svg {
+        color: var(--gs-warning) !important;
+    }
+}
+
+/* Topbar collapse button */
+.gs-topbar__collapse-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border: none;
+    background: transparent;
+    color: var(--gs-text-muted);
+    cursor: pointer;
+    border-radius: 8px;
+    transition: all 0.15s ease;
+}
+
+.gs-topbar__collapse-btn:hover {
+    background: var(--gs-primary-light);
+    color: var(--gs-text);
+}
+
+/* Arrow points LEFT when open (to indicate close action) */
+.gs-topbar__collapse-icon {
+    transform: scaleX(-1);
+    transition: transform 0.3s ease;
+}
+
+/* Arrow points RIGHT when collapsed (to indicate open action) */
+.gs-sidebar--collapsed ~ .gs-main .gs-topbar__collapse-icon,
+#sidebar.gs-sidebar--collapsed ~ .gs-main .gs-topbar__collapse-icon {
+    transform: scaleX(1) !important;
+}
+
+/* Daraltılmış rail: topbar sidebar üstüne taşmasın (logo kayboluyordu). */
+@media (min-width: 1024px) {
+    #sidebar.gs-sidebar--collapsed ~ .gs-main {
+        --gs-sidebar-rail-width: 72px;
+    }
+
+    #sidebar.gs-sidebar--collapsed ~ .gs-main > header.gs-topbar {
+        margin-left: 0 !important;
+        width: 100% !important;
+        max-width: none !important;
+        box-sizing: border-box !important;
+        padding-left: var(--gs-space-4) !important;
+        z-index: calc(var(--gs-z-fixed, 1030) - 1);
+    }
+}
+
+[data-theme="light"] .gs-topbar__collapse-btn {
+    color: var(--gs-text-muted);
+}
+
+[data-theme="light"] .gs-topbar__collapse-btn:hover {
+    background: rgba(26, 50, 99, 0.08);
+    color: var(--gs-text);
+}
+
+/* Phase 2D: collapse button is desktop-only (>=1024px). Below that the
+   sidebar is in drawer mode and the hamburger replaces it. */
+@media (max-width: 1023.98px) {
+    .gs-topbar__collapse-btn {
+        display: none !important;
+    }
+}
+
+/* =========================================
+   Mobile Sidebar Reset (force expanded menu)
+   ========================================= */
+@media (max-width: 1023.98px) {
+    #sidebar.gs-sidebar--collapsed .nav-logo-text,
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-text,
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-dot,
+    #sidebar.gs-sidebar--collapsed .nav-user-wrapper,
+    #sidebar.gs-sidebar--collapsed .nav-divider,
+    #sidebar.gs-sidebar--collapsed .nav-divider--full,
+    #sidebar.gs-sidebar--collapsed .nav-section,
+    #sidebar.gs-sidebar--collapsed .nav-section-title,
+    #sidebar.gs-sidebar--collapsed .nav-logo-rule {
+        display: initial !important;
+        visibility: visible !important;
+        width: auto !important;
+        height: auto !important;
+        margin: initial !important;
+        padding: initial !important;
+        overflow: visible !important;
+    }
+
+    #sidebar.gs-sidebar--collapsed .nav-main,
+    #sidebar.gs-sidebar--collapsed nav.nav-main {
+        align-items: stretch !important;
+        gap: 2px !important;
+        padding: 16px 0 !important;
+        overflow-y: auto !important;
+    }
+
+    #sidebar.gs-sidebar--collapsed .sidebar-nav-item,
+    #sidebar.gs-sidebar--collapsed a.sidebar-nav-item {
+        width: auto !important;
+        height: 48px !important;
+        min-height: 48px !important;
+        padding: 0 24px !important;
+        margin: 0 !important;
+        justify-content: flex-start !important;
+        border-radius: 0 !important;
+        border-left: 4px solid transparent !important;
+        gap: 16px !important;
+    }
+}
+
+/* =========================================
+   Global Mobile Optimizations
+   ========================================= */
+
+@media (max-width: 768px) {
+    /* IMPORTANT: do NOT shrink html base font-size below 16px on mobile.
+       iOS Safari auto-zooms any input rendered below 16px on focus.
+       Mobile component sizing is handled via the --gs-text-* token bumps
+       in glasstock-design-system.css and the rules in this block. */
+
+    .gs-page {
+        padding: 4px 0 !important;
+        max-width: 100% !important;
+        width: 100% !important;
+    }
+
+    .gs-page-header {
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .gs-header-xl {
+        font-size: 22px !important;
+    }
+
+    h1 {
+        font-size: 24px;
+    }
+    h2 {
+        font-size: 20px;
+    }
+    h3 {
+        font-size: 16px;
+    }
+
+    .card,
+    .gs-card {
+        padding: 12px;
+        border-radius: 8px;
+    }
+
+    .container {
+        padding: 0 12px;
+    }
+
+    .btn,
+    .gs-btn,
+    button[type="submit"] {
+        padding: 10px 16px;
+        font-size: 12px;
+        width: 100%;
+        justify-content: center;
+    }
+
+    table,
+    .gs-table {
+        font-size: 12px;
+    }
+
+    th {
+        padding: 8px 10px;
+        font-size: 10px;
+        letter-spacing: 0.5px;
+    }
+    td {
+        padding: 8px 10px;
+        font-size: 12px;
+    }
+
+    .gs-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        gap: 0;
+        flex-wrap: nowrap;
+    }
+
+    .gs-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .gs-tab {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 10px 14px;
+        font-size: 11px;
+    }
+
+    .gs-table-container--responsive {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        margin: 0 -1px;
+    }
+
+    .gs-table-container--responsive table {
+        min-width: 600px;
+    }
+
+    .gs-filters {
+        grid-template-columns: 1fr !important;
+        gap: 0.75rem;
+    }
+
+    .gs-search-bar {
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .gs-search-bar__wrapper {
+        width: 100%;
+    }
+
+    .gs-search-bar__input {
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    .gs-page {
+        padding: 2px 0 !important;
+    }
+    .gs-header-xl {
+        font-size: 20px !important;
+    }
+    th {
+        padding: 6px 8px;
+        font-size: 9px;
+    }
+    td {
+        padding: 6px 8px;
+        font-size: 11px;
+    }
+}
+
+/* =========================================
+   HOVER AFFORDANCE GUARD (touch-only)
+   Sister block to the one at the bottom of glasstock-design-system.css.
+   Cancels out the few :hover rules declared in this file when the device
+   has no hover capability — prevents the post-tap "stuck" appearance.
+   ========================================= */
+
+@media (hover: none) {
+    .btn:hover,
+    .gs-btn:hover,
+    button[type="submit"]:hover,
+    .btn-secondary:hover,
+    .gs-btn-secondary:hover,
+    .gs-topbar__collapse-btn:hover {
+        opacity: 1;
+        background-color: transparent;
+        border-color: var(--gs-border);
+        color: inherit;
+    }
+
+    tbody tr:hover {
+        background-color: transparent;
+    }
+}
+
+/* =========================================
+   Blazor reconnect modal — high-contrast overlay
+   Default Blazor markup has near-zero opacity; without these styles the
+   user sees "Could not reconnect" floating on top of a fully-interactive
+   login page and has no idea why nothing responds. We give it a real
+   backdrop and a brand card so it reads as a system-level message.
+   ========================================= */
+/* Blazor ships an inline style that paints the whole element white at
+   80% opacity; we have to !important every visual property to override
+   it, because the inline style wins specificity. */
+#components-reconnect-modal {
+    display: none !important;
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 2147483646 !important;
+    align-items: center;
+    justify-content: center;
+    background: rgba(15, 15, 15, 0.82) !important;
+    background-color: rgba(15, 15, 15, 0.82) !important;
+    opacity: 1 !important;
+    -webkit-backdrop-filter: blur(4px);
+    backdrop-filter: blur(4px);
+    color: var(--gs-text, #f5f5f0) !important;
+    font-family: var(--gs-font-heading, "Space Grotesk", sans-serif);
+    text-align: center;
+    padding: var(--gs-space-6, 24px);
+    line-height: 1.5;
+    visibility: visible !important;
+    overflow: hidden !important;
+    transition: none !important;
+}
+
+/* Blazor toggles inline display:none / display:block on this element.
+   When it's block, we promote to flex so the inner card stays centred. */
+#components-reconnect-modal[style*="display: none"]:not(.components-reconnect-show):not(.components-reconnect-failed):not(.components-reconnect-rejected),
+#components-reconnect-modal[style*="display:none"]:not(.components-reconnect-show):not(.components-reconnect-failed):not(.components-reconnect-rejected) {
+    display: none !important;
+}
+
+#components-reconnect-modal[style*="display: block"],
+#components-reconnect-modal[style*="display:block"],
+#components-reconnect-modal.components-reconnect-show,
+#components-reconnect-modal.components-reconnect-failed,
+#components-reconnect-modal.components-reconnect-rejected {
+    display: flex !important;
+}
+
+#components-reconnect-modal::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background-image: radial-gradient(
+        circle,
+        rgba(255, 214, 0, 0.06) 1px,
+        transparent 1px
+    );
+    background-size: 28px 28px;
+}
+
+#components-reconnect-modal > * {
+    position: relative;
+    max-width: 420px;
+    width: 100%;
+    background: var(--gs-surface, #0f0f0f);
+    border: 2px solid var(--gs-primary, #ffd600);
+    border-radius: var(--gs-radius-md, 6px);
+    padding: var(--gs-space-6, 24px) var(--gs-space-5, 20px);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+    font-size: var(--gs-text-base, 15px);
+    color: var(--gs-text, #f5f5f0);
+}
+
+#components-reconnect-modal a {
+    color: var(--gs-primary, #ffd600);
+    font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+#components-reconnect-modal a:hover {
+    text-decoration: none;
+}
+
+/* Different states get a one-line lead so the user knows whether the
+   page is retrying or already given up. */
+#components-reconnect-modal h5,
+#components-reconnect-modal p {
+    margin: 0;
+}

@@ -1,0 +1,43 @@
+@page "/not-found"
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@layout EmptyLayout
+@inject LocalizationService L
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@L.T("notFound.title") - Stok Yönetim Sistemi</PageTitle>
+
+<div class="notfound-page" role="main">
+    <div class="notfound-page__content">
+        @* Branded illustration — replaces the inline SVG with the canonical
+           NotFoundIllustration component (Components/Shared/Illustrations).
+           Stroke colour follows currentColor → adapts to theme automatically. *@
+        <div class="notfound-page__illustration">
+            <NotFoundIllustration Size="280" />
+        </div>
+
+        <h1 class="notfound-page__title">@L.T("notFound.title")</h1>
+        <p class="notfound-page__message">@L.T("notFound.desc")</p>
+
+        <div class="notfound-page__actions">
+            <Button Variant="primary" OnClick="GoHome">@L.T("notFound.goHome")</Button>
+            <Button Variant="ghost" OnClick="GoBack">@L.T("notFound.goBack")</Button>
+        </div>
+    </div>
+</div>
+
+@code {
+    private void GoHome() => Nav.NavigateTo("/");
+
+    private async Task GoBack()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("history.back");
+        }
+        catch
+        {
+            Nav.NavigateTo("/");
+        }
+    }
+}

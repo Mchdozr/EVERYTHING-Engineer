@@ -1,0 +1,41 @@
+@inject IJSRuntime JSRuntime
+@inject LocalizationService L
+
+<button class="gs-theme-toggle" @onclick="ToggleTheme"
+        title="@(isDark ? L.T("theme.light") : L.T("theme.dark"))"
+        aria-label="Theme toggle">
+    @if (isDark)
+    {
+        <SunIcon Size="18" />
+    }
+    else
+    {
+        <MoonIcon Size="18" />
+    }
+</button>
+
+@code {
+    private bool isDark = false;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                isDark = await JSRuntime.InvokeAsync<bool>("glasstockTheme.isDark");
+                StateHasChanged();
+            }
+            catch
+            {
+                // JS not ready yet, use default
+            }
+        }
+    }
+
+    private async Task ToggleTheme()
+    {
+        isDark = !isDark;
+        await JSRuntime.InvokeVoidAsync("glasstockTheme.setTheme", isDark ? "dark" : "light");
+    }
+}

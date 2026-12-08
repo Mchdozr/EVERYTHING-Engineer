@@ -1,0 +1,91 @@
+@*
+    Tab — single panel inside <Tabs>. Registers itself with the parent
+    Tabs via the cascading parameter so the parent owns the tab strip
+    rendering. Tab itself renders nothing on its own — the parent reads
+    its parameters and renders the active panel.
+*@
+
+@implements IDisposable
+
+@code {
+    /// <summary>Stable key used by Tabs.ActiveKey. Required.</summary>
+    [Parameter, EditorRequired] public string Key { get; set; } = string.Empty;
+
+    /// <summary>Display label rendered in the tab strip. Required.</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>Disable activation and keyboard navigation onto this tab.</summary>
+    [Parameter] public bool Disabled { get; set; } = false;
+
+    /// <summary>Optional icon RenderFragment shown left of the title.</summary>
+    [Parameter] public RenderFragment? Icon { get; set; }
+
+    /// <summary>Optional badge text (e.g. count) shown right of the title.</summary>
+    [Parameter] public string? Badge { get; set; }
+
+    /// <summary>Panel content shown when this tab is active.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>
+    /// Parent Tabs container — supplied by &lt;CascadingValue&gt; in Tabs.razor.
+    /// Required, otherwise this Tab cannot be rendered.
+    /// </summary>
+    [CascadingParameter] private Tabs? Parent { get; set; }
+
+    private bool _registered;
+
+    // Snapshot of last parameter values used to suppress redundant
+    // NotifyChildUpdated() calls. Without this snapshot every parent
+    // re-render triggers OnParametersSet → NotifyChildUpdated →
+    // parent StateHasChanged → child OnParametersSet again, producing
+    // an unbounded render storm (especially noticeable on Settings
+    // which hosts 5 sibling Tabs). The render storm starves the
+    // SignalR circuit and surfaces as WebSocket close 1006.
+    private string? _lastTitle;
+    private bool _lastDisabled;
+    private string? _lastBadge;
+
+    protected override void OnInitialized()
+    {
+        if (Parent is null)
+        {
+            throw new InvalidOperationException(
+                "Tab must be placed inside a Tabs component.");
+        }
+        Parent.Register(this);
+        _registered = true;
+        _lastTitle = Title;
+        _lastDisabled = Disabled;
+        _lastBadge = Badge;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (!_registered) return;
+
+        // Only notify the parent when an externally observable parameter
+        // (Title / Disabled / Badge) actually changed. ChildContent and
+        // Icon are RenderFragments — the parent already re-renders the
+        // active panel from its own pipeline, so we don't need to push
+        // them.
+        var changed = !string.Equals(_lastTitle, Title, StringComparison.Ordinal)
+                      || _lastDisabled != Disabled
+                      || !string.Equals(_lastBadge, Badge, StringComparison.Ordinal);
+
+        if (!changed) return;
+
+        _lastTitle = Title;
+        _lastDisabled = Disabled;
+        _lastBadge = Badge;
+        Parent?.NotifyChildUpdated();
+    }
+
+    public void Dispose()
+    {
+        if (_registered)
+        {
+            Parent?.Unregister(this);
+            _registered = false;
+        }
+    }
+}

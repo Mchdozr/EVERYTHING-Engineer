@@ -1,0 +1,114 @@
+/* =============================================================
+   AdvancedReports.razor — scoped styles for the canonical-pattern
+   migration (Phase 2). Tokens only. Most layout is supplied by
+   PageShell, Tabs, DashboardCard, ResponsiveTable, EmptyState,
+   AlertBox and the global gs-* utility classes.
+   ============================================================= */
+
+.advancedreports__alert {
+    margin-bottom: var(--gs-space-4);
+}
+
+.advancedreports__filters-card {
+    margin-bottom: var(--gs-space-4);
+}
+
+/* Rakamların kaynağı (FON-11): faturalardan, KDV hariç, Türkiye günü */
+.advancedreports__note {
+    margin: 0 0 var(--gs-space-3);
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-sm);
+}
+
+/* Filter grid: 4 columns on desktop, 2 on tablet, 1 on phone */
+.advancedreports__filters {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: var(--gs-space-3);
+    align-items: end;
+}
+
+.advancedreports__filter-action {
+    display: flex;
+    align-items: end;
+    justify-self: start;
+}
+
+.advancedreports__filter-action .gs-btn {
+    width: 100%;
+}
+
+/* ----- Mobile card layout (used by every tab's MobileCardTemplate) ----- */
+.advancedreports__mc {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-2);
+    padding: var(--gs-space-3);
+}
+
+.advancedreports__mc-head {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    padding-bottom: var(--gs-space-2);
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.advancedreports__mc-name {
+    font-size: var(--gs-text-base);
+    font-weight: 600;
+    color: var(--gs-text);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    flex-wrap: wrap;
+}
+
+.advancedreports__mc-rank {
+    color: var(--gs-primary);
+    font-weight: 700;
+}
+
+.advancedreports__mc-meta {
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-sm);
+}
+
+.advancedreports__mc-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gs-space-2);
+    min-height: 28px;
+}
+
+.advancedreports__mc-label {
+    font-size: var(--gs-text-xs);
+    color: var(--gs-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.advancedreports__mc-badges {
+    display: inline-flex;
+    gap: var(--gs-space-2);
+    align-items: center;
+}
+
+/* ----- Responsive breakpoints ----- */
+@media (max-width: 1023px) {
+    .advancedreports__filters {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .advancedreports__filters {
+        grid-template-columns: 1fr;
+        gap: var(--gs-space-2);
+    }
+
+    .advancedreports__filter-action {
+        justify-self: stretch;
+    }
+}

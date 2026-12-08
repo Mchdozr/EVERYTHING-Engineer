@@ -1,0 +1,66 @@
+@*
+    PageShell — canonical page layout wrapper for GlastokDemo.
+
+    Standardizes the 10 different *-page-header patterns identified in the audit
+    (claudedocs/ui-audit-2026-05-11/02-layout-navigation.md, finding C2).
+
+    Usage example (PageShell with Title, Subtitle, BreadcrumbItems and HeaderActions
+    slot wrapping page content). See parameters in @code block for full contract.
+
+    Notes:
+    - Integrates the existing Breadcrumb component (previously 0 usages).
+    - HeaderActions is a RenderFragment slot rendered to the right of the title row.
+    - On mobile (under 768px) actions stack BELOW the title for better thumb reach.
+    - Uses only existing CSS tokens from glasstock-design-system.css.
+*@
+
+<div class="gs-page-shell" style="@(MaxWidth is null ? null : $"max-width:{MaxWidth};")">
+    <header class="gs-page-shell__header">
+        @if (BreadcrumbItems is not null && BreadcrumbItems.Count > 0)
+        {
+            <Breadcrumb Items="@BreadcrumbItems" />
+        }
+        <div class="gs-page-shell__title-row">
+            <div class="gs-page-shell__title-block">
+                <h1 class="gs-page-shell__title">@Title</h1>
+                @if (!string.IsNullOrEmpty(Subtitle))
+                {
+                    <p class="gs-page-shell__subtitle">@Subtitle</p>
+                }
+            </div>
+            @if (HeaderActions is not null)
+            {
+                <div class="gs-page-shell__actions">@HeaderActions</div>
+            }
+        </div>
+    </header>
+    <div class="gs-page-shell__body">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    /// <summary>Page H1 title text. Required.</summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>Optional subtitle / lead text shown below the title.</summary>
+    [Parameter] public string? Subtitle { get; set; }
+
+    /// <summary>
+    /// Optional breadcrumb items rendered above the title row using the existing
+    /// Breadcrumb component. Pass <c>null</c> or an empty list to hide.
+    /// </summary>
+    [Parameter] public List<Breadcrumb.BreadcrumbItem>? BreadcrumbItems { get; set; }
+
+    /// <summary>Right-side action area (e.g. Save / Add buttons). Optional.</summary>
+    [Parameter] public RenderFragment? HeaderActions { get; set; }
+
+    /// <summary>
+    /// Optional max-width constraint (e.g. <c>"1200px"</c>). When null the shell
+    /// inherits the page-level constraint defined in design-system.css.
+    /// </summary>
+    [Parameter] public string? MaxWidth { get; set; }
+
+    /// <summary>Page body content. Required.</summary>
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = default!;
+}

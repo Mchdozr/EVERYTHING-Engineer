@@ -1,0 +1,1214 @@
+@page "/invoices/new"
+@page "/invoices/{Id:int}"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Shared.Services
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+@inject LocalizationService L
+@inject ToastService Toasts
+@inject PermissionService PermissionService
+@inject FeatureFlags Features
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<PageShell Title="@PageHeaderTitle"
+           Subtitle="@PageHeaderSubtitle"
+           BreadcrumbItems="@_crumbs"
+           HeaderActions="@_headerActions">
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <AlertBox Variant="danger"
+                  Message="@errorMessage"
+                  Dismissible="true"
+                  CssClass="invoicedetail__alert"
+                  OnDismiss="@(() => errorMessage = null)" />
+    }
+
+    @if (loading)
+    {
+        @* Canonical skeleton loader (replaces inline spinner block) *@
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="5" Columns="2" />
+        </DashboardCard>
+    }
+    else if (!_canView)
+    {
+        @* Permission gate — user lacks CanViewInvoices for the view route, or
+           CanCreateInvoices for /invoices/new. Render an empty-state instead of
+           silently navigating away so the user understands why nothing loads. *@
+        <DashboardCard>
+            <EmptyState Title="@L.T("common.error")"
+                        Description="@L.T("common.notAuthorized")"
+                        IconName="LockIcon" />
+        </DashboardCard>
+    }
+    else if (isView && invoice != null)
+    {
+        <div class="invoicedetail invoicedetail--view">
+            @* ======== PRINT-ONLY HEADER (hidden on screen via .gs-print-only) ======== *@
+            <div class="gs-print-only invoicedetail__print-header" aria-hidden="true">
+                <div class="invoicedetail__print-brand">
+                    GLASTOK
+                    <small>STOK &amp; FATURA</small>
+                </div>
+                <div class="invoicedetail__print-doc">
+                    @L.T("invoicedetail.title") #@invoice.InvoiceNumber<br />
+                    @TurkeyTime.FormatTurkeyDate(invoice.IssueDate)
+                </div>
+            </div>
+
+            @* ======== OVERVIEW: meta + müşteri ======== *@
+            <div class="invoicedetail__overview">
+            <section class="invoicedetail__info-grid" aria-label="@L.T("invoicedetail.section.info")">
+                <div class="invoicedetail__info-card">
+                    <div class="invoicedetail__info-card-icon" aria-hidden="true">
+                        <BarcodeIcon Size="20" />
+                    </div>
+                    <div class="invoicedetail__info-card-content">
+                        <span class="invoicedetail__info-card-label">@L.T("invoicedetail.field.invoiceNumber")</span>
+                        <span class="invoicedetail__info-card-value">@invoice.InvoiceNumber</span>
+                    </div>
+                </div>
+                <div class="invoicedetail__info-card">
+                    <div class="invoicedetail__info-card-icon" aria-hidden="true">
+                        <InfoIcon Size="20" />
+                    </div>
+                    <div class="invoicedetail__info-card-content">
+                        <span class="invoicedetail__info-card-label">@L.T("invoicedetail.field.date")</span>
+                        <span class="invoicedetail__info-card-value">@TurkeyTime.FormatTurkeyDate(invoice.IssueDate)</span>
+                    </div>
+                </div>
+                @if (invoice.DueDate.HasValue)
+                {
+                    <div class="invoicedetail__info-card">
+                        <div class="invoicedetail__info-card-icon invoicedetail__info-card-icon--danger" aria-hidden="true">
+                            <AlertCircleIcon Size="20" />
+                        </div>
+                        <div class="invoicedetail__info-card-content">
+                            <span class="invoicedetail__info-card-label">@L.T("invoicedetail.field.dueDate")</span>
+                            <span class="invoicedetail__info-card-value">@TurkeyTime.FormatTurkeyDate(invoice.DueDate.Value)</span>
+                        </div>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(invoice.WarehouseName))
+                {
+                    <div class="invoicedetail__info-card">
+                        <div class="invoicedetail__info-card-icon" aria-hidden="true">
+                            <WarehouseIcon Size="20" />
+                        </div>
+                        <div class="invoicedetail__info-card-content">
+                            <span class="invoicedetail__info-card-label">@L.T("invoicedetail.field.warehouse")</span>
+                            <span class="invoicedetail__info-card-value">@invoice.WarehouseName</span>
+                        </div>
+                    </div>
+                }
+            </section>
+
+            @* ======== CUSTOMER CARD ======== *@
+            <section class="invoicedetail__customer-card" aria-label="@L.T("invoicedetail.section.customer")">
+                <header class="invoicedetail__customer-header">
+                    <UserIcon Size="16" />
+                    <span>@L.T("invoicedetail.section.customer")</span>
+                </header>
+                <div class="invoicedetail__customer-body">
+                    @if (invoice.Customer != null)
+                    {
+                        <div class="invoicedetail__customer-name">@invoice.Customer.DisplayName</div>
+                        <div class="invoicedetail__customer-details">
+                            @if (!string.IsNullOrEmpty(invoice.Customer.TaxNumber))
+                            {
+                                <span><strong>@L.T("invoicedetail.field.taxNumber"):</strong> @invoice.Customer.TaxNumber</span>
+                            }
+                            @if (!string.IsNullOrEmpty(invoice.Customer.TaxOffice))
+                            {
+                                <span><strong>@L.T("invoicedetail.field.taxOffice"):</strong> @invoice.Customer.TaxOffice</span>
+                            }
+                        </div>
+                        @if (!string.IsNullOrEmpty(invoice.Customer.Address))
+                        {
+                            <div class="invoicedetail__customer-address">@invoice.Customer.Address</div>
+                        }
+                        @if (!string.IsNullOrEmpty(invoice.Customer.Phone))
+                        {
+                            <div class="invoicedetail__customer-phone">@L.T("invoicedetail.field.phone"): @invoice.Customer.Phone</div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="invoicedetail__customer-name">@invoice.CustomerName</div>
+                    }
+                </div>
+            </section>
+            </div>
+
+            @* ======== ITEMS — RESPONSIVE TABLE ======== *@
+            <section class="invoicedetail__items-section" aria-label="@L.T("invoicedetail.section.items")">
+                <header class="invoicedetail__section-header">
+                    <span class="invoicedetail__section-title">@L.T("invoicedetail.section.items")</span>
+                    <span class="gs-badge">@invoice.Items.Count @L.T("invoicedetail.itemsCount")</span>
+                </header>
+
+                <ResponsiveTable Items="@invoice.Items"
+                                 TItem="InvoiceItemDto"
+                                 RowKey="@(i => (object)i.Id)"
+                                 Caption="@L.T("invoicedetail.section.items")"
+                                 SwitchAtPx="1024">
+                    <Columns>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.index")" Width="48px" Align="center" Hide="md">
+                            <Template Context="i">
+                                <span class="invoicedetail__cell-index">@(invoice!.Items.IndexOf(i) + 1)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.code")" Width="120px" Hide="md">
+                            <Template Context="i">
+                                <span class="invoicedetail__product-code">@i.ProductCode</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.product")">
+                            <Template Context="i">
+                                <span class="invoicedetail__cell-name">@i.ProductName</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.stock")" Width="80px" Align="center" Hide="lg">
+                            <Template Context="i">
+                                <span class="invoicedetail__stock-badge @StockBadgeClass(i)" aria-label="@StockAriaLabel(i)">@i.CurrentStock.Qty()</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.qty")" Width="72px" Align="right">
+                            <Template Context="i">
+                                <span class="invoicedetail__cell-numeric invoicedetail__cell-numeric--strong">@i.Quantity.Qty(i.UnitSymbol)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.unitPrice")" Width="110px" Align="right">
+                            <Template Context="i">
+                                <span class="invoicedetail__cell-numeric">@L.FormatCurrency(i.UnitPrice)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.vatRate")" Width="72px" Align="right" Hide="lg">
+                            <Template Context="i">
+                                <span class="invoicedetail__cell-numeric">%@i.VatRate</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.discountRate")" Width="72px" Align="right" Hide="lg">
+                            <Template Context="i">
+                                <span class="invoicedetail__cell-numeric">@(i.DiscountRate > 0 ? $"%{i.DiscountRate}" : "-")</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.vatAmount")" Width="100px" Align="right" Hide="lg">
+                            <Template Context="i">
+                                <span class="invoicedetail__cell-numeric invoicedetail__cell-numeric--muted">@L.FormatCurrency(i.VatAmount)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="InvoiceItemDto" Title="@L.T("invoicedetail.col.lineTotal")" Width="120px" Align="right">
+                            <Template Context="i">
+                                <span class="invoicedetail__cell-numeric invoicedetail__cell-numeric--strong">@L.FormatCurrency(i.LineTotal)</span>
+                            </Template>
+                        </Column>
+                    </Columns>
+                    <MobileCardTemplate Context="i">
+                        <div class="invoicedetail__mc">
+                            <div class="invoicedetail__mc-header">
+                                <strong>@(invoice!.Items.IndexOf(i) + 1). @i.ProductName</strong>
+                                <span class="invoicedetail__product-code">@i.ProductCode</span>
+                            </div>
+                            <div class="invoicedetail__mc-body">
+                                <div class="invoicedetail__mc-row">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.stock")</span>
+                                    <span class="invoicedetail__stock-badge @StockBadgeClass(i)" aria-label="@StockAriaLabel(i)">@i.CurrentStock.Qty()</span>
+                                </div>
+                                <div class="invoicedetail__mc-row">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.qty")</span>
+                                    <span class="invoicedetail__cell-numeric">@i.Quantity.Qty(i.UnitSymbol)</span>
+                                </div>
+                                <div class="invoicedetail__mc-row">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.unitPrice")</span>
+                                    <span class="invoicedetail__cell-numeric">@L.FormatCurrency(i.UnitPrice)</span>
+                                </div>
+                                <div class="invoicedetail__mc-row">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.vatRate")</span>
+                                    <span class="invoicedetail__cell-numeric">%@i.VatRate</span>
+                                </div>
+                                <div class="invoicedetail__mc-row">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.discountRate")</span>
+                                    <span class="invoicedetail__cell-numeric">@(i.DiscountRate > 0 ? $"%{i.DiscountRate}" : "-")</span>
+                                </div>
+                                <div class="invoicedetail__mc-row">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.vatAmount")</span>
+                                    <span class="invoicedetail__cell-numeric invoicedetail__cell-numeric--muted">@L.FormatCurrency(i.VatAmount)</span>
+                                </div>
+                                <div class="invoicedetail__mc-row invoicedetail__mc-row--total">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.lineTotal")</span>
+                                    <strong class="invoicedetail__cell-numeric invoicedetail__cell-numeric--strong">@L.FormatCurrency(i.LineTotal)</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </MobileCardTemplate>
+                </ResponsiveTable>
+            </section>
+
+            @* ======== TOTALS ======== *@
+            <section class="invoicedetail__totals" aria-label="@L.T("invoicedetail.section.totals")">
+                <div class="invoicedetail__vat-summary">
+                    <h4 class="invoicedetail__vat-summary-title">@L.T("invoicedetail.section.vatBreakdown")</h4>
+                    <ResponsiveTable Items="@VatSummaryRows"
+                                     TItem="VatSummaryRow"
+                                     RowKey="@(r => (object)r.VatRate)"
+                                     Caption="@L.T("invoicedetail.section.vatBreakdown")"
+                                     SwitchAtPx="640">
+                        <Columns>
+                            <Column TItem="VatSummaryRow" Title="@L.T("invoicedetail.col.vatRate")">
+                                <Template Context="r">%@r.VatRate</Template>
+                            </Column>
+                            <Column TItem="VatSummaryRow" Title="@L.T("invoicedetail.col.base")" Align="right">
+                                <Template Context="r"><span class="invoicedetail__cell-numeric">@L.FormatCurrency(r.BaseAmount)</span></Template>
+                            </Column>
+                            <Column TItem="VatSummaryRow" Title="@L.T("invoicedetail.col.vatAmount")" Align="right">
+                                <Template Context="r"><span class="invoicedetail__cell-numeric">@L.FormatCurrency(r.VatAmount)</span></Template>
+                            </Column>
+                        </Columns>
+                        <MobileCardTemplate Context="r">
+                            <div class="invoicedetail__mc">
+                                <div class="invoicedetail__mc-header">
+                                    <strong>@L.T("invoicedetail.col.vatRate"): %@r.VatRate</strong>
+                                </div>
+                                <div class="invoicedetail__mc-body">
+                                    <div class="invoicedetail__mc-row">
+                                        <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.base")</span>
+                                        <span class="invoicedetail__cell-numeric">@L.FormatCurrency(r.BaseAmount)</span>
+                                    </div>
+                                    <div class="invoicedetail__mc-row">
+                                        <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.vatAmount")</span>
+                                        <span class="invoicedetail__cell-numeric">@L.FormatCurrency(r.VatAmount)</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </MobileCardTemplate>
+                    </ResponsiveTable>
+                </div>
+
+                <div class="invoicedetail__grand-total">
+                    <div class="invoicedetail__total-row">
+                        <span>@L.T("invoicedetail.totals.subtotal")</span>
+                        <span class="invoicedetail__cell-numeric">@L.FormatCurrency(invoice.SubTotal)</span>
+                    </div>
+                    @if (invoice.DiscountTotal > 0)
+                    {
+                        <div class="invoicedetail__total-row invoicedetail__total-row--discount">
+                            <span>@L.T("invoicedetail.totals.discount")</span>
+                            <span class="invoicedetail__cell-numeric">-@L.FormatCurrency(invoice.DiscountTotal)</span>
+                        </div>
+                    }
+                    <div class="invoicedetail__total-row">
+                        <span>@L.T("invoicedetail.totals.vat")</span>
+                        <span class="invoicedetail__cell-numeric">@L.FormatCurrency(invoice.VatTotal)</span>
+                    </div>
+                    <div class="invoicedetail__total-row invoicedetail__total-row--grand">
+                        <span>@L.T("invoicedetail.totals.grand")</span>
+                        <span class="invoicedetail__cell-numeric">@L.FormatCurrency(invoice.GrandTotal)</span>
+                    </div>
+                </div>
+            </section>
+
+            @if (!string.IsNullOrEmpty(invoice.Notes) || !string.IsNullOrEmpty(invoice.SalesOrderNumber))
+            {
+                <section class="invoicedetail__footer-meta">
+                    @if (!string.IsNullOrEmpty(invoice.Notes))
+                    {
+                        <p class="invoicedetail__footer-meta-item">
+                            <span class="invoicedetail__footer-meta-label">@L.T("invoicedetail.field.notes")</span>
+                            <span class="invoicedetail__footer-meta-value">@invoice.Notes</span>
+                        </p>
+                    }
+                    @if (!string.IsNullOrEmpty(invoice.SalesOrderNumber))
+                    {
+                        <p class="invoicedetail__footer-meta-item">
+                            <span class="invoicedetail__footer-meta-label">@L.T("invoicedetail.field.salesOrder")</span>
+                            <span class="invoicedetail__footer-meta-value">@invoice.SalesOrderNumber</span>
+                        </p>
+                    }
+                </section>
+            }
+
+            @* ======== PRINT-ONLY FOOTER (signatures + pagination context) ======== *@
+            <div class="gs-print-only invoicedetail__print-footer" aria-hidden="true">
+                <div class="invoicedetail__print-signature-grid">
+                    <div class="invoicedetail__print-signature-cell">@L.T("invoicedetail.print.preparedBy")</div>
+                    <div class="invoicedetail__print-signature-cell">@L.T("invoicedetail.print.receivedBy")</div>
+                </div>
+                <div style="margin-top: 8pt; text-align: center;">
+                    GLASTOK &copy; @DateTime.Now.Year — @L.T("invoicedetail.print.computerGenerated")
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        @* ======== CREATE INVOICE MODE ======== *@
+        <div class="invoicedetail">
+            <div class="gs-card invoicedetail__create-section">
+                <h3 class="invoicedetail__section-title">@L.T("invoicedetail.section.info")</h3>
+                <div class="invoicedetail__create-form">
+                    <div class="gs-form-group">
+                        <label class="gs-label" for="inv-create-customer">@L.T("invoicedetail.create.customerRequired")</label>
+                        <SearchableSelect TItem="CustomerDto"
+                                          Items="customers"
+                                          SearchItems="SearchCustomersAsync"
+                                          SelectedItem="selectedCustomer"
+                                          SelectedItemChanged="OnCustomerSelected"
+                                          DisplayText="@(c => c.DisplayName)"
+                                          ItemValue="@(c => c.Id)"
+                                          Placeholder="@L.T("invoicedetail.create.selectCustomer")" />
+                    </div>
+                    <div class="gs-form-group">
+                        <label class="gs-label" for="inv-create-warehouse">@L.T("invoicedetail.create.warehouseRequired")</label>
+                        <SearchableSelect TItem="WarehouseDto"
+                                          Items="warehouses"
+                                          SelectedItem="selectedWarehouse"
+                                          SelectedItemChanged="OnWarehouseSelected"
+                                          DisplayText="@(w => w.Name)"
+                                          ItemValue="@(w => w.Id)"
+                                          Placeholder="@L.T("invoicedetail.create.selectWarehouse")" />
+                    </div>
+                    <div class="gs-form-group">
+                        <label class="gs-label" for="inv-create-due">@L.T("invoicedetail.field.dueDate")</label>
+                        <InputDate id="inv-create-due" class="gs-input" @bind-Value="createModel.DueDate" />
+                    </div>
+                    <div class="gs-form-group">
+                        <label class="gs-label" for="inv-create-notes">@L.T("invoicedetail.field.notes")</label>
+                        <input id="inv-create-notes" class="gs-input" @bind="createModel.Notes" placeholder="@L.T("invoicedetail.create.notesPlaceholder")" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="gs-card invoicedetail__create-section">
+                <header class="invoicedetail__section-header">
+                    <span class="invoicedetail__section-title">@L.T("invoicedetail.section.items")</span>
+                    <Button Variant="secondary" Size="sm" OnClick="AddItem">
+                        <IconLeft><PlusIcon Size="14" /></IconLeft>
+                        <ChildContent>@L.T("invoicedetail.actions.addItem")</ChildContent>
+                    </Button>
+                </header>
+
+                <ResponsiveTable Items="@createModel.Items"
+                                 TItem="CreateInvoiceItemDto"
+                                 RowKey="@(i => (object)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(i))"
+                                 Caption="@L.T("invoicedetail.section.items")"
+                                 SwitchAtPx="1024">
+                    <Columns>
+                        <Column TItem="CreateInvoiceItemDto" Title="@L.T("invoicedetail.col.product")">
+                            <Template Context="item">
+                                @{ var idx = createModel.Items.IndexOf(item); var sel = GetSelectedProduct(idx); }
+                                <SearchableSelect TItem="ProductDto"
+                                                  Items="products"
+                                                  SearchItems="SearchProductsAsync"
+                                                  SelectedItem="sel"
+                                                  SelectedItemChanged="p => OnProductSelected(idx, p)"
+                                                  DisplayText="@(p => $"{p.Code} - {p.Name} ({L.FormatCurrency(p.UnitPrice)})")"
+                                                  ItemValue="@(p => p.Id)"
+                                                  Placeholder="@L.T("invoicedetail.create.selectProduct")" />
+                                @if (sel != null && sel.StockQuantity < item.Quantity)
+                                {
+                                    <div class="invoicedetail__stock-warning-text" role="alert">
+                                        ⚠ @L.T("invoicedetail.stock.warning") @L.T("invoicedetail.stock.available"): @sel.StockQuantity.Qty(sel.UnitSymbol), @L.T("invoicedetail.stock.requested"): @item.Quantity.Qty()
+                                    </div>
+                                }
+                            </Template>
+                        </Column>
+                        <Column TItem="CreateInvoiceItemDto" Title="@L.T("invoicedetail.col.stock")" Width="80px" Align="center" Hide="lg">
+                            <Template Context="item">
+                                @{ var idxS = createModel.Items.IndexOf(item); var sp = GetSelectedProduct(idxS); }
+                                @if (sp != null)
+                                {
+                                    <span class="invoicedetail__stock-badge @CreateStockBadgeClass(sp, item)">@sp.StockQuantity.Qty(sp.UnitSymbol)</span>
+                                }
+                                else
+                                {
+                                    <span class="invoicedetail__stock-badge invoicedetail__stock-badge--empty">-</span>
+                                }
+                            </Template>
+                        </Column>
+                        <Column TItem="CreateInvoiceItemDto" Title="@L.T("invoicedetail.col.qty")" Width="90px" Align="right">
+                            <Template Context="item">
+                                <input type="number" class="gs-input gs-input--compact"
+                                       min="@QtyMinFor(item.ProductId)" step="@QtyStepFor(item.ProductId)"
+                                       inputmode="@QtyInputModeFor(item.ProductId)" title="@QtyUnitFor(item.ProductId)"
+                                       @bind="item.Quantity" @bind:after="RecalcTotals"
+                                       aria-label="@L.T("invoicedetail.col.qty")" />
+                            </Template>
+                        </Column>
+                        <Column TItem="CreateInvoiceItemDto" Title="@L.T("invoicedetail.col.unitPrice")" Width="120px" Align="right">
+                            <Template Context="item">
+                                <input type="number" class="gs-input gs-input--compact" step="0.01"
+                                       @bind="item.UnitPrice" @bind:after="RecalcTotals"
+                                       aria-label="@L.T("invoicedetail.col.unitPrice")" />
+                            </Template>
+                        </Column>
+                        <Column TItem="CreateInvoiceItemDto" Title="@L.T("invoicedetail.col.vatRate")" Width="90px" Align="right" Hide="lg">
+                            <Template Context="item">
+                                <select class="gs-input gs-input--compact"
+                                        @bind="item.VatRate" @bind:culture="System.Globalization.CultureInfo.InvariantCulture" @bind:after="RecalcTotals"
+                                        aria-label="@L.T("invoicedetail.col.vatRate")">
+                                    @foreach (var rate in VatRates.Allowed)
+                                    {
+                                        <option value="@rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">%@rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)</option>
+                                    }
+                                </select>
+                            </Template>
+                        </Column>
+                        <Column TItem="CreateInvoiceItemDto" Title="@L.T("invoicedetail.col.discountRate")" Width="90px" Align="right" Hide="lg">
+                            <Template Context="item">
+                                <input type="number" class="gs-input gs-input--compact" step="0.01" min="0" max="100"
+                                       @bind="item.DiscountRate" @bind:after="RecalcTotals"
+                                       aria-label="@L.T("invoicedetail.col.discountRate")" />
+                            </Template>
+                        </Column>
+                        <Column TItem="CreateInvoiceItemDto" Title="@L.T("invoicedetail.col.lineTotal")" Width="120px" Align="right">
+                            <Template Context="item">
+                                <strong class="invoicedetail__cell-numeric invoicedetail__cell-numeric--strong">@L.FormatCurrency(CalcLine(item))</strong>
+                            </Template>
+                        </Column>
+                        <Column TItem="CreateInvoiceItemDto" Title="" Width="48px" Align="center">
+                            <Template Context="item">
+                                @{ var idxR = createModel.Items.IndexOf(item); }
+                                <Button Variant="danger" Size="sm"
+                                        OnClick="() => RemoveItem(idxR)"
+                                        Disabled="@(createModel.Items.Count <= 1)"
+                                        AriaLabel="@L.T("sale.removeItem")"
+                                        Tooltip="@L.T("sale.removeItem")">
+                                    <TrashIcon Size="14" />
+                                </Button>
+                            </Template>
+                        </Column>
+                    </Columns>
+                    <MobileCardTemplate Context="item">
+                        @{ var mIdx = createModel.Items.IndexOf(item); var mSel = GetSelectedProduct(mIdx); }
+                        <div class="invoicedetail__create-mc">
+                            <div class="invoicedetail__create-mc-header">
+                                <strong>#@(mIdx + 1)</strong>
+                                <Button Variant="danger" Size="sm"
+                                        OnClick="() => RemoveItem(mIdx)"
+                                        Disabled="@(createModel.Items.Count <= 1)"
+                                        AriaLabel="@L.T("sale.removeItem")"
+                                        Tooltip="@L.T("sale.removeItem")">
+                                    <TrashIcon Size="14" />
+                                </Button>
+                            </div>
+                            <div class="invoicedetail__create-mc-body">
+                                <SearchableSelect TItem="ProductDto"
+                                                  Items="products"
+                                                  SearchItems="SearchProductsAsync"
+                                                  SelectedItem="mSel"
+                                                  SelectedItemChanged="p => OnProductSelected(mIdx, p)"
+                                                  DisplayText="@(p => $"{p.Code} - {p.Name} ({L.FormatCurrency(p.UnitPrice)})")"
+                                                  ItemValue="@(p => p.Id)"
+                                                  Placeholder="@L.T("invoicedetail.create.selectProduct")" />
+                                @if (mSel != null && mSel.StockQuantity < item.Quantity)
+                                {
+                                    <div class="invoicedetail__stock-warning-text" role="alert">
+                                        ⚠ @L.T("invoicedetail.stock.warning") @L.T("invoicedetail.stock.available"): @mSel.StockQuantity.Qty(mSel.UnitSymbol), @L.T("invoicedetail.stock.requested"): @item.Quantity.Qty()
+                                    </div>
+                                }
+                                <div class="invoicedetail__mc-row">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.stock")</span>
+                                    <span>@(mSel is null ? "-" : mSel.StockQuantity.Qty(mSel.UnitSymbol))</span>
+                                </div>
+                                <label class="invoicedetail__mc-field-label" for="inv-mc-qty-@mIdx">@L.T("invoicedetail.col.qty")</label>
+                                <input id="inv-mc-qty-@mIdx" type="number" class="gs-input"
+                                       min="@QtyMinFor(item.ProductId)" step="@QtyStepFor(item.ProductId)"
+                                       inputmode="@QtyInputModeFor(item.ProductId)" title="@QtyUnitFor(item.ProductId)"
+                                       @bind="item.Quantity" @bind:after="RecalcTotals"
+                                       aria-label="@L.T("invoicedetail.col.qty")" />
+                                <label class="invoicedetail__mc-field-label" for="inv-mc-price-@mIdx">@L.T("invoicedetail.col.unitPrice")</label>
+                                <input id="inv-mc-price-@mIdx" type="number" class="gs-input" step="0.01"
+                                       @bind="item.UnitPrice" @bind:after="RecalcTotals"
+                                       aria-label="@L.T("invoicedetail.col.unitPrice")" />
+                                <label class="invoicedetail__mc-field-label" for="inv-mc-vat-@mIdx">@L.T("invoicedetail.col.vatRate")</label>
+                                <select id="inv-mc-vat-@mIdx" class="gs-input"
+                                        @bind="item.VatRate" @bind:culture="System.Globalization.CultureInfo.InvariantCulture" @bind:after="RecalcTotals"
+                                        aria-label="@L.T("invoicedetail.col.vatRate")">
+                                    @foreach (var rate in VatRates.Allowed)
+                                    {
+                                        <option value="@rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">%@rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)</option>
+                                    }
+                                </select>
+                                <label class="invoicedetail__mc-field-label" for="inv-mc-disc-@mIdx">@L.T("invoicedetail.col.discountRate")</label>
+                                <input id="inv-mc-disc-@mIdx" type="number" class="gs-input" step="0.01" min="0" max="100"
+                                       @bind="item.DiscountRate" @bind:after="RecalcTotals"
+                                       aria-label="@L.T("invoicedetail.col.discountRate")" />
+                                <div class="invoicedetail__mc-row invoicedetail__mc-row--total">
+                                    <span class="invoicedetail__mc-label">@L.T("invoicedetail.col.lineTotal")</span>
+                                    <strong class="invoicedetail__cell-numeric invoicedetail__cell-numeric--strong">@L.FormatCurrency(CalcLine(item))</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </MobileCardTemplate>
+                </ResponsiveTable>
+
+                <div class="invoicedetail__create-footer">
+                    <div></div>
+                    <div class="invoicedetail__grand-total">
+                        <div class="invoicedetail__total-row">
+                            <span>@L.T("invoicedetail.totals.subtotal")</span>
+                            <span class="invoicedetail__cell-numeric">@L.FormatCurrency(subTotal)</span>
+                        </div>
+                        <div class="invoicedetail__total-row">
+                            <span>@L.T("invoicedetail.totals.vat")</span>
+                            <span class="invoicedetail__cell-numeric">@L.FormatCurrency(vatTotal)</span>
+                        </div>
+                        <div class="invoicedetail__total-row invoicedetail__total-row--grand">
+                            <span>@L.T("invoicedetail.totals.grand")</span>
+                            <span class="invoicedetail__cell-numeric">@L.FormatCurrency(grandTotal)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="invoicedetail__create-actions">
+                    <Button Variant="ghost" OnClick="GoBack">@L.T("common.cancel")</Button>
+                    <Button Variant="primary" OnClick="ShowCreateConfirm" Loading="@saving" Disabled="@saving">
+                        @(saving ? L.T("invoicedetail.actions.creating") : L.T("invoicedetail.actions.create"))
+                    </Button>
+                </div>
+            </div>
+        </div>
+    }
+</PageShell>
+
+@*
+   ===== Confirm Dialogs =====
+   Imperative @ref + ShowAsync() pattern (mirrors CustomerEdit / ProductEdit).
+   Title/Message/ConfirmText/Variant are configured per-call by the action
+   handler so a single dialog instance covers issue/cancel/create flows.
+   The previous declarative IsVisible/OnConfirmed wiring left state flags
+   (showIssueConfirm etc.) that could desync with the underlying JS dialog.
+*@
+<ConfirmDialog @ref="_issueConfirm"
+               Title="@L.T("invoicedetail.confirm.issue")"
+               Message="@L.T("invoicedetail.confirm.issueMessage")"
+               ConfirmText="@L.T("invoicedetail.confirm.issueOk")"
+               CancelText="@L.T("common.cancel")">
+    <Details>
+        @if (invoice != null)
+        {
+            <div class="invoicedetail__confirm-detail"><span>@L.T("invoicedetail.field.invoiceNumber"):</span><strong>@invoice.InvoiceNumber</strong></div>
+            <div class="invoicedetail__confirm-detail"><span>@L.T("sale.customer"):</span><strong>@invoice.CustomerName</strong></div>
+            <div class="invoicedetail__confirm-detail"><span>@L.T("invoicedetail.confirm.itemCount"):</span><strong>@invoice.Items.Count</strong></div>
+            @if (invoice.WarehouseId.HasValue)
+            {
+                <div class="invoicedetail__confirm-detail"><span>@L.T("invoicedetail.field.warehouse"):</span><strong>@invoice.WarehouseName</strong></div>
+            }
+            @if (invoice.Items.Any(i => i.CurrentStock < i.Quantity))
+            {
+                <div class="invoicedetail__confirm-warning">
+                    <strong>@L.T("invoicedetail.confirm.lowStock")</strong>
+                    @foreach (var item in invoice.Items.Where(i => i.CurrentStock < i.Quantity))
+                    {
+                        <div class="invoicedetail__confirm-warning-line">@item.ProductCode - @L.T("invoicedetail.stock.available"): @item.CurrentStock.Qty(), @L.T("invoicedetail.stock.requested"): @item.Quantity.Qty()</div>
+                    }
+                </div>
+            }
+            <div class="invoicedetail__confirm-detail invoicedetail__confirm-detail--total"><span>@L.T("invoicedetail.totals.grand"):</span><span>@L.FormatCurrency(invoice.GrandTotal)</span></div>
+        }
+    </Details>
+</ConfirmDialog>
+
+<ConfirmDialog @ref="_cancelConfirm"
+               Title="@L.T("invoicedetail.confirm.cancel")"
+               Message="@L.T("invoicedetail.confirm.cancelMessage")"
+               ConfirmText="@L.T("invoicedetail.confirm.cancelOk")"
+               CancelText="@L.T("common.cancel")"
+               Variant="danger">
+    <Details>
+        @if (invoice != null)
+        {
+            <div class="invoicedetail__confirm-detail"><span>@L.T("invoicedetail.field.invoiceNumber"):</span><strong>@invoice.InvoiceNumber</strong></div>
+            <div class="invoicedetail__confirm-detail"><span>@L.T("invoicedetail.totals.grand"):</span><strong>@L.FormatCurrency(invoice.GrandTotal)</strong></div>
+        }
+    </Details>
+</ConfirmDialog>
+
+<ConfirmDialog @ref="_deleteConfirm"
+               Title="@L.T("invoicedetail.confirm.deleteDraft")"
+               Message="@L.T("invoicedetail.confirm.deleteDraftMessage")"
+               ConfirmText="@L.T("invoicedetail.confirm.deleteDraftOk")"
+               CancelText="@L.T("common.cancel")"
+               Variant="danger">
+    <Details>
+        @if (invoice != null)
+        {
+            <div class="invoicedetail__confirm-detail"><span>@L.T("invoicedetail.field.invoiceNumber"):</span><strong>@invoice.InvoiceNumber</strong></div>
+        }
+    </Details>
+</ConfirmDialog>
+
+<ConfirmDialog @ref="_createConfirm"
+               Title="@L.T("invoicedetail.confirm.create")"
+               Message="@L.T("invoicedetail.confirm.createMessage")"
+               ConfirmText="@L.T("invoicedetail.confirm.createOk")"
+               CancelText="@L.T("common.cancel")">
+    <Details>
+        @{
+            var custName = selectedCustomer?.DisplayName ?? customers?.FirstOrDefault(c => c.Id == createModel.CustomerId)?.DisplayName ?? "-";
+            var itemCount = createModel.Items.Count(i => i.ProductId > 0);
+        }
+        <div class="invoicedetail__confirm-detail"><span>@L.T("sale.customer"):</span><strong>@custName</strong></div>
+        <div class="invoicedetail__confirm-detail"><span>@L.T("invoicedetail.confirm.itemCount"):</span><strong>@itemCount</strong></div>
+        <div class="invoicedetail__confirm-detail invoicedetail__confirm-detail--total"><span>@L.T("invoicedetail.totals.grand"):</span><span>@L.FormatCurrency(grandTotal)</span></div>
+    </Details>
+</ConfirmDialog>
+
+@code {
+
+    // FON-18: miktar alanı ürünün birimine göre (adet: adım 1, metre: 0,01). Ürün listede yoksa
+    // tarayıcı geçerli bir ondalığı reddetmesin diye adım serbest; kural sunucuda da uygulanır.
+    private ProductDto? UnitProductFor(int productId) => products.FirstOrDefault(p => p.Id == productId);
+    private string QtyStepFor(int productId) =>
+        UnitProductFor(productId) is { } p ? Quantities.Step(p.UnitDecimals) : "any";
+    private string QtyMinFor(int productId) =>
+        UnitProductFor(productId) is { } p ? Quantities.Step(p.UnitDecimals) : "0";
+    private string QtyInputModeFor(int productId) => (UnitProductFor(productId)?.UnitDecimals ?? 0) > 0 ? "decimal" : "numeric";
+    private string QtyUnitFor(int productId) => UnitProductFor(productId)?.UnitName ?? string.Empty;
+    [Parameter] public int? Id { get; set; }
+
+    private InvoiceDto? invoice;
+    private CreateInvoiceDto createModel = new() { Items = new() { new CreateInvoiceItemDto { VatRate = VatRates.Default, Quantity = 1 } } };
+    private List<CustomerDto> customers = [];
+    private List<ProductDto> products = [];
+    private List<WarehouseDto>? warehouses;
+    private CustomerDto? selectedCustomer;
+    private WarehouseDto? selectedWarehouse;
+    private Dictionary<int, ProductDto?> selectedProducts = new();
+    private bool isView => Id.HasValue;
+    private bool loading = true;
+    private bool saving;
+    private string? errorMessage;
+    private decimal subTotal, vatTotal, grandTotal;
+    private bool isSendingEInvoice;
+
+    // Imperative ConfirmDialog refs (modern @ref + ShowAsync API).
+    private ConfirmDialog? _issueConfirm;
+    private ConfirmDialog? _cancelConfirm;
+    private ConfirmDialog? _deleteConfirm;
+    private ConfirmDialog? _createConfirm;
+
+    // Permission gates resolved once after PermissionService is hydrated.
+    // Defaults are pessimistic so a transiently-empty cache cannot expose
+    // privileged actions during the cold-load render.
+    private bool _canView;
+    private bool _canIssue;
+    private bool _canCancel;
+    private bool _canSendEInvoice;
+
+    private List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+
+    /// <summary>VAT-rate summary row for the view-mode VAT breakdown table.</summary>
+    public sealed record VatSummaryRow(decimal VatRate, decimal BaseAmount, decimal VatAmount);
+
+    private List<VatSummaryRow> VatSummaryRows => invoice == null
+        ? new List<VatSummaryRow>()
+        : invoice.Items
+            .GroupBy(i => i.VatRate)
+            .OrderBy(g => g.Key)
+            .Select(g => new VatSummaryRow(
+                g.Key,
+                g.Sum(i => i.Quantity * i.UnitPrice - i.DiscountAmount),
+                g.Sum(i => i.VatAmount)))
+            .ToList();
+
+    private string PageTitleText => isView
+        ? $"{L.T("invoicedetail.title")} - {invoice?.InvoiceNumber}"
+        : L.T("invoicedetail.create.title");
+
+    private string PageHeaderTitle => isView
+        ? (invoice != null
+            ? (invoice.Customer?.DisplayName ?? invoice.CustomerName ?? $"#{invoice.InvoiceNumber}")
+            : L.T("invoicedetail.title"))
+        : L.T("invoicedetail.create.title");
+
+    private string? PageHeaderSubtitle => isView && invoice != null
+        ? $"{invoice.InvoiceNumber} · {TurkeyTime.FormatTurkeyDate(invoice.IssueDate)} · {invoice.StatusText}"
+        : null;
+
+    private RenderFragment _headerActions => @<text>
+        <div class="invoicedetail__header-actions">
+            @if (isView && invoice != null)
+            {
+                <span class="gs-badge @GetStatusClass(invoice.Status) invoicedetail__status-badge" aria-label="@($"{L.T("invoicedetail.field.status")}: {invoice.StatusText}")">
+                    @invoice.StatusText
+                </span>
+
+                @if (Features.EInvoice && invoice.EInvoiceDocumentStatus != "None")
+                {
+                    <span class="gs-badge @GetEInvoiceStatusClass(invoice.EInvoiceDocumentStatus) invoicedetail__status-badge" aria-label="@($"{L.T("invoicedetail.einvoice.label")}: {GetEInvoiceStatusText(invoice.EInvoiceDocumentStatus)}")">
+                        @L.T("invoicedetail.einvoice.label"): @GetEInvoiceStatusText(invoice.EInvoiceDocumentStatus)
+                    </span>
+                }
+
+                @if (invoice.Status == 1 && _canIssue)
+                {
+                    <Button Variant="success" OnClick="ShowIssueConfirm" AriaLabel="@L.T("invoicedetail.actions.issue")">
+                        <IconLeft><CheckIcon Size="14" /></IconLeft>
+                        <ChildContent>@L.T("invoicedetail.actions.issue")</ChildContent>
+                    </Button>
+                }
+                @* Audit KRİTİK: Taslak (Draft) faturayı silme yolu. Yanlış kesilen from-order
+                   taslağı bununla kaldırılır; sipariş Confirmed kaldığı için tekrar faturalanabilir.
+                   Silme iptal ile aynı semantik olduğundan CanCancelInvoices (_canCancel) ile kapılı. *@
+                @if (invoice.Status == 1 && _canCancel)
+                {
+                    <Button Variant="danger" OnClick="ShowDeleteConfirm" AriaLabel="@L.T("invoicedetail.actions.deleteDraft")">
+                        <IconLeft><TrashIcon Size="14" /></IconLeft>
+                        <ChildContent>@L.T("invoicedetail.actions.deleteDraft")</ChildContent>
+                    </Button>
+                }
+                @if (invoice.Status == 2)
+                {
+                    <Button Variant="primary" OnClick="DownloadPdf" AriaLabel="@L.T("invoicedetail.actions.pdf")">
+                        <IconLeft><DownloadIcon Size="14" /></IconLeft>
+                        <ChildContent>@L.T("invoicedetail.actions.pdf")</ChildContent>
+                    </Button>
+                    <Button Variant="ghost" OnClick="PrintInvoice" AriaLabel="@L.T("invoicedetail.actions.print")">
+                        <IconLeft><DownloadIcon Size="14" /></IconLeft>
+                        <ChildContent>@L.T("invoicedetail.actions.print")</ChildContent>
+                    </Button>
+                    @if (_canSendEInvoice && (invoice.EInvoiceDocumentStatus == "None" || invoice.EInvoiceDocumentStatus == "Failed"))
+                    {
+                        <Button Variant="success" OnClick="SendEInvoice"
+                                Loading="@isSendingEInvoice" Disabled="@isSendingEInvoice"
+                                AriaLabel="@L.T("invoicedetail.actions.send")">
+                            <IconLeft><TruckOutIcon Size="14" /></IconLeft>
+                            <ChildContent>@(isSendingEInvoice ? L.T("invoicedetail.actions.sending") : L.T("invoicedetail.actions.send"))</ChildContent>
+                        </Button>
+                    }
+                    @if (_canCancel)
+                    {
+                        <Button Variant="danger" OnClick="ShowCancelConfirm" AriaLabel="@L.T("invoicedetail.actions.cancel")">
+                            <IconLeft><CloseIcon Size="14" /></IconLeft>
+                            <ChildContent>@L.T("invoicedetail.actions.cancel")</ChildContent>
+                        </Button>
+                    }
+                }
+            }
+            <Button Variant="ghost" OnClick="GoBack" AriaLabel="@L.T("invoicedetail.actions.back")">
+                <IconLeft><ChevronIcon Size="14" Direction="left" /></IconLeft>
+                <ChildContent>@L.T("invoicedetail.actions.back")</ChildContent>
+            </Button>
+        </div>
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Hydrate the permission cache before checking view/action gates. The
+        // create route (/invoices/new) gates on CanCreateInvoices and the view
+        // route (/invoices/{id}) gates on CanViewInvoices — we evaluate both
+        // once and skip the API call when the user is not authorized.
+        await PermissionService.InitializeAsync();
+        ResolvePermissions();
+
+        if (!_canView)
+        {
+            // Permission denied → render empty state instead of fetching data.
+            loading = false;
+            BuildBreadcrumbs();
+            return;
+        }
+
+        await LoadDataAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!_canView)
+        {
+            return;
+        }
+
+        // Re-load when route Id changes (e.g., after creating an invoice navigates to /invoices/{id}).
+        if (isView && (invoice == null || invoice.Id != Id))
+        {
+            await LoadDataAsync();
+        }
+    }
+
+    private void ResolvePermissions()
+    {
+        // Create flow needs CanCreateInvoices, view flow needs CanViewInvoices.
+        // _canView gates the entire page render so we treat the create route
+        // through CanCreateInvoices to avoid showing the form to users who
+        // cannot persist anything.
+        _canView = isView
+            ? PermissionService.HasPermission(p => p.CanViewInvoices)
+            : PermissionService.HasPermission(p => p.CanCreateInvoices);
+
+        _canIssue = PermissionService.HasPermission(p => p.CanIssueInvoices);
+        _canCancel = PermissionService.HasPermission(p => p.CanCancelInvoices);
+        _canSendEInvoice = Features.EInvoice && PermissionService.HasPermission(p => p.CanSendEInvoice);
+    }
+
+    private async Task LoadDataAsync()
+    {
+        loading = true;
+        errorMessage = null;
+        try
+        {
+            if (isView)
+            {
+                invoice = await ApiService.GetInvoiceByIdAsync(Id!.Value);
+                if (invoice == null)
+                {
+                    errorMessage = L.T("invoicedetail.error.load");
+                }
+            }
+            else
+            {
+                warehouses = (await ApiService.GetWarehousesAsync())?.ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "invoicedetail.load", L.T("invoicedetail.error.load"));
+        }
+        finally
+        {
+            loading = false;
+            BuildBreadcrumbs();
+        }
+    }
+
+    private void BuildBreadcrumbs()
+    {
+        _crumbs = new List<Breadcrumb.BreadcrumbItem>
+        {
+            new(L.T("invoicedetail.crumb.home"), "/"),
+            new(L.T("invoicedetail.crumb.invoices"), "/invoices"),
+            new(isView ? (invoice != null ? $"#{invoice.InvoiceNumber}" : L.T("invoicedetail.title")) : L.T("invoicedetail.crumb.new"))
+        };
+    }
+
+    private string StockBadgeClass(InvoiceItemDto i) =>
+        i.CurrentStock <= 0 ? "invoicedetail__stock-badge--danger"
+        : i.CurrentStock < i.Quantity ? "invoicedetail__stock-badge--warning"
+        : "invoicedetail__stock-badge--ok";
+
+    private string StockAriaLabel(InvoiceItemDto i)
+    {
+        var label = $"{L.T("invoicedetail.col.stock")}: {i.CurrentStock.Qty()}";
+        if (i.CurrentStock <= 0) return $"{label} - {L.T("invoicedetail.stock.warning")}";
+        if (i.CurrentStock < i.Quantity) return $"{label} - {L.T("invoicedetail.stock.warning")}";
+        return label;
+    }
+
+    private string CreateStockBadgeClass(ProductDto p, CreateInvoiceItemDto i) =>
+        p.StockQuantity <= 0 ? "invoicedetail__stock-badge--danger"
+        : p.StockQuantity < i.Quantity ? "invoicedetail__stock-badge--warning"
+        : "invoicedetail__stock-badge--ok";
+
+    // ---------------- SearchableSelect handlers ----------------
+    private async Task<IEnumerable<CustomerDto>> SearchCustomersAsync(
+        string term,
+        CancellationToken cancellationToken)
+        => await ApiService.SearchCustomersAsync(term, 30, cancellationToken);
+
+    private async Task<IEnumerable<ProductDto>> SearchProductsAsync(
+        string term,
+        CancellationToken cancellationToken)
+        => await ApiService.SearchProductsAsync(term, 30, cancellationToken);
+
+    private void OnCustomerSelected(CustomerDto? customer)
+    {
+        selectedCustomer = customer;
+        createModel.CustomerId = customer?.Id ?? 0;
+    }
+
+    private void OnWarehouseSelected(WarehouseDto? warehouse)
+    {
+        selectedWarehouse = warehouse;
+        createModel.WarehouseId = warehouse?.Id;
+    }
+
+    private ProductDto? GetSelectedProduct(int idx)
+    {
+        if (idx < 0 || idx >= createModel.Items.Count) return null;
+        if (selectedProducts.TryGetValue(idx, out var p) && p != null) return p;
+        // Fallback to lookup by current ProductId — handles initial render before user picks.
+        var pid = createModel.Items[idx].ProductId;
+        if (pid > 0)
+        {
+            var prod = products?.FirstOrDefault(x => x.Id == pid);
+            selectedProducts[idx] = prod;
+            return prod;
+        }
+        return null;
+    }
+
+    private void OnProductSelected(int idx, ProductDto? product)
+    {
+        if (idx < 0 || idx >= createModel.Items.Count) return;
+        selectedProducts[idx] = product;
+        if (product != null)
+        {
+            createModel.Items[idx].ProductId = product.Id;
+            createModel.Items[idx].UnitPrice = product.UnitPrice;
+        }
+        else
+        {
+            createModel.Items[idx].ProductId = 0;
+            createModel.Items[idx].UnitPrice = 0;
+        }
+        RecalcTotals();
+    }
+
+    private void AddItem()
+    {
+        createModel.Items.Add(new CreateInvoiceItemDto { VatRate = VatRates.Default, Quantity = 1 });
+    }
+
+    private void RemoveItem(int idx)
+    {
+        if (createModel.Items.Count > 1 && idx >= 0 && idx < createModel.Items.Count)
+        {
+            createModel.Items.RemoveAt(idx);
+            selectedProducts.Remove(idx);
+
+            // Re-index selectedProducts after removal so dictionary keys stay aligned.
+            var updated = new Dictionary<int, ProductDto?>();
+            foreach (var kvp in selectedProducts)
+                updated[kvp.Key > idx ? kvp.Key - 1 : kvp.Key] = kvp.Value;
+            selectedProducts = updated;
+
+            RecalcTotals();
+        }
+    }
+
+    private void RecalcTotals()
+    {
+        subTotal = createModel.Items.Sum(i => i.Quantity * i.UnitPrice);
+        var discTotal = createModel.Items.Sum(i => i.Quantity * i.UnitPrice * (i.DiscountRate / 100m));
+        vatTotal = createModel.Items.Sum(i => (i.Quantity * i.UnitPrice - i.Quantity * i.UnitPrice * (i.DiscountRate / 100m)) * (i.VatRate / 100m));
+        grandTotal = subTotal - discTotal + vatTotal;
+    }
+
+    private decimal CalcLine(CreateInvoiceItemDto item)
+    {
+        var b = item.Quantity * item.UnitPrice;
+        var d = b * (item.DiscountRate / 100m);
+        var v = (b - d) * (item.VatRate / 100m);
+        return b - d + v;
+    }
+
+    private async Task ShowCreateConfirm()
+    {
+        // Validate inputs before opening the modal so the dialog content
+        // reflects an actually-submittable invoice (avoids a confirm flow that
+        // dead-ends on the server-side error path).
+        if (createModel.CustomerId == 0)
+        {
+            errorMessage = L.T("invoicedetail.error.customerRequired");
+            return;
+        }
+        if (!createModel.Items.Any(i => i.ProductId > 0))
+        {
+            errorMessage = L.T("invoicedetail.error.itemsRequired");
+            return;
+        }
+        errorMessage = null;
+
+        if (_createConfirm is null) return;
+        var confirmed = await _createConfirm.ShowAsync();
+        if (confirmed)
+        {
+            await HandleSubmit();
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        saving = true;
+        errorMessage = null;
+        try
+        {
+            createModel.Items = createModel.Items.Where(i => i.ProductId > 0).ToList();
+            var result = await ApiService.CreateInvoiceAsync(createModel);
+            if (result != null)
+            {
+                Navigation.NavigateTo($"/invoices/{result.Id}");
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "invoicedetail.create");
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task ShowIssueConfirm()
+    {
+        if (_issueConfirm is null) return;
+        var confirmed = await _issueConfirm.ShowAsync();
+        if (confirmed)
+        {
+            await IssueInvoice();
+        }
+    }
+
+    private async Task ShowCancelConfirm()
+    {
+        if (_cancelConfirm is null) return;
+        var confirmed = await _cancelConfirm.ShowAsync();
+        if (confirmed)
+        {
+            await CancelInvoice();
+        }
+    }
+
+    private async Task IssueInvoice()
+    {
+        try
+        {
+            await ApiService.IssueInvoiceAsync(Id!.Value);
+            invoice = await ApiService.GetInvoiceByIdAsync(Id!.Value);
+            BuildBreadcrumbs();
+            Toasts.Success(L.T("invoicedetail.toast.issued"));
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "invoicedetail.issue", L.T("invoicedetail.error.issue")));
+        }
+    }
+
+    private async Task CancelInvoice()
+    {
+        try
+        {
+            await ApiService.CancelInvoiceAsync(Id!.Value);
+            invoice = await ApiService.GetInvoiceByIdAsync(Id!.Value);
+            BuildBreadcrumbs();
+            Toasts.Success(L.T("invoicedetail.toast.cancelled"));
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "invoicedetail.cancel", L.T("invoicedetail.error.cancel")));
+        }
+    }
+
+    private async Task ShowDeleteConfirm()
+    {
+        if (_deleteConfirm is null) return;
+        var confirmed = await _deleteConfirm.ShowAsync();
+        if (confirmed)
+        {
+            await DeleteDraftInvoice();
+        }
+    }
+
+    private async Task DeleteDraftInvoice()
+    {
+        try
+        {
+            await ApiService.DeleteInvoiceAsync(Id!.Value);
+            Toasts.Success(L.T("invoicedetail.toast.draftDeleted"));
+            Navigation.NavigateTo("/invoices");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "invoicedetail.deleteDraft", L.T("invoicedetail.error.deleteDraft")));
+        }
+    }
+
+    private async Task DownloadPdf()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync(
+                "glasstockDownloads.downloadAuthorizedStream",
+                $"/downloads/invoices/{Id!.Value}/pdf",
+                $"{invoice!.InvoiceNumber}.pdf",
+                "application/pdf");
+            Toasts.Success(L.T("invoicedetail.toast.pdfReady"));
+        }
+        catch (JSException ex) when (ex.Message.Contains("AbortError", StringComparison.Ordinal))
+        {
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "invoicedetail.pdf", L.T("invoicedetail.error.pdf")));
+        }
+    }
+
+    private async Task PrintInvoice()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("window.print");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "invoicedetail.print"));
+        }
+    }
+
+    private async Task SendEInvoice()
+    {
+        isSendingEInvoice = true;
+        try
+        {
+            var result = await ApiService.SendEInvoiceAsync(Id!.Value);
+            if (result?.Success == true)
+            {
+                Toasts.Success($"{L.T("invoicedetail.toast.sent")} (UUID: {result.InvoiceUuid})");
+                invoice = await ApiService.GetInvoiceByIdAsync(Id!.Value);
+                BuildBreadcrumbs();
+            }
+            else
+            {
+                var errs = string.Join(", ", result?.Errors ?? new List<string>());
+                Toasts.Error(UiErrors.Format(new Exception(errs), L, "invoicedetail.send.api", L.T("invoicedetail.error.send")));
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "invoicedetail.send", L.T("invoicedetail.error.send")));
+        }
+        finally
+        {
+            isSendingEInvoice = false;
+        }
+    }
+
+    private static string GetEInvoiceStatusClass(string status) => status switch
+    {
+        "Accepted" => "gs-badge--success",
+        "Pending" or "Sending" => "gs-badge--warning",
+        "Sent" => "gs-badge--info",
+        "Rejected" or "Failed" => "gs-badge--danger",
+        "Cancelled" => "gs-badge--secondary",
+        _ => "gs-badge--default"
+    };
+
+    private string GetEInvoiceStatusText(string status) => status switch
+    {
+        "Pending" => L.T("invoicedetail.einvoice.pending"),
+        "Sending" => L.T("invoicedetail.einvoice.sending"),
+        "Sent" => L.T("invoicedetail.einvoice.sent"),
+        "Accepted" => L.T("invoicedetail.einvoice.accepted"),
+        "Rejected" => L.T("invoicedetail.einvoice.rejected"),
+        "Failed" => L.T("invoicedetail.einvoice.failed"),
+        "Cancelled" => L.T("invoicedetail.einvoice.cancelled"),
+        _ => status
+    };
+
+    private string GetStatusClass(int status) => status switch
+    {
+        1 => "gs-badge--default",
+        2 => "gs-badge--success",
+        3 => "gs-badge--danger",
+        _ => "gs-badge--default"
+    };
+
+    private void GoBack() => Navigation.NavigateTo("/invoices");
+}

@@ -1,0 +1,46 @@
+@page "/login-setup"
+@inject ILinkedInJobAutomation LinkedInAutomation
+@inject ISnackbar Snackbar
+
+<PageTitle>LinkedIn Giriş</PageTitle>
+
+<MudStack Spacing="3">
+    <MudText Typo="Typo.h4">LinkedIn Oturum Kurulumu</MudText>
+
+    <MudAlert Severity="Severity.Info">
+        Bu işlem Chromium tarayıcısını açar. LinkedIn'e manuel giriş yapın; oturum kaydedilir ve sonraki taramalarda kullanılır.
+    </MudAlert>
+
+    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+               StartIcon="@Icons.Material.Filled.Login"
+               Disabled="_running"
+               OnClick="OpenLoginAsync">
+        @(_running ? "Tarayıcı açık..." : "LinkedIn Giriş Penceresini Aç")
+    </MudButton>
+
+    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined">
+        LinkedIn otomasyonu platform kurallarına aykırı olabilir ve hesap kısıtlaması riski taşır. Günlük başvuru limitini düşük tutun.
+    </MudAlert>
+</MudStack>
+
+@code {
+    private bool _running;
+
+    private async Task OpenLoginAsync()
+    {
+        _running = true;
+        try
+        {
+            await LinkedInAutomation.EnsureLoggedInAsync();
+            Snackbar.Add("Oturum hazır", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+}

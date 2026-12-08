@@ -1,0 +1,21 @@
+@page "/profile"
+@inject NavigationManager Nav
+@inject LocalizationService L
+
+@*
+    Wave C: Settings Consolidation (2026-05-11) — this route is preserved as a
+    permanent redirect to /settings/profile. The canonical profile UI (account
+    info, password change, theme + language preferences) lives in
+    Components/Pages/Settings/SettingsProfile.razor and is rendered inside the
+    unified Settings shell.
+
+    A PageTitle is still emitted so that the brief moment between OnInitialized
+    and the redirect doesn't show an empty browser tab title.
+*@
+
+<PageTitle>@L.T("settings.section.profile") - @L.T("settings.title")</PageTitle>
+
+@code {
+    protected override void OnInitialized() =>
+        Nav.NavigateTo("/settings/profile", replace: true);
+}

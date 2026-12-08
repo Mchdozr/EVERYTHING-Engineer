@@ -1,0 +1,32 @@
+@*  ÜRN-05: kurulum tamamlanmadıysa ana sayfada yöneticiye sihirbaz bağlantısı. Yalnızca
+    AuthorizeView Roles="Admin" içinde kullanılır; durum alınamazsa hiçbir şey göstermez. *@
+@using EstokDemo.Application.DTOs
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject NavigationManager Navigation
+
+@if (status is { IsComplete: false })
+{
+    <AlertBox Variant="info" CssClass="setup-reminder">
+        <div class="setup-reminder__row">
+            <span>@string.Format(L.T("setup.reminder"), status.RequiredCompleted, SetupStatusDto.RequiredTotal)</span>
+            <Button Variant="primary" Size="sm" OnClick="@(() => Navigation.NavigateTo("/admin/setup"))">@L.T("setup.reminder.action")</Button>
+        </div>
+    </AlertBox>
+}
+
+@code {
+    private SetupStatusDto? status;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            status = await ApiService.GetSetupStatusAsync();
+        }
+        catch
+        {
+            status = null;
+        }
+    }
+}

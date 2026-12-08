@@ -1,0 +1,111 @@
+# Yerel geliştirme: GLASTOKDEMO klasöründe `.env` oluşturun (`.env.example` kopyası, değerleri doldurun).
+# Çalıştırma: docker compose up --build
+#
+# UI:  http://localhost:5112  |  API: http://localhost:5015  |  Swagger: http://localhost:5015/swagger
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: estok-sqlserver
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: ${SA_PASSWORD}
+      MSSQL_PID: Express
+    ports:
+      - "1433:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$SA_PASSWORD" -Q "SELECT 1" -C || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    networks:
+      - estok
+
+  api:
+    build:
+      context: .
+      dockerfile: EstokDemo.API/Dockerfile
+    container_name: estok-api
+    env_file:
+      - .env
+    ports:
+      - "5015:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      # appsettings.Development.json Kestrel'i localhost:5015'e sabitler; konteyner 8080 dinlemeli
+      Kestrel__Endpoints__Http__Url: http://+:8080
+      ConnectionStrings__DefaultConnection: Server=sqlserver;Database=EstokDemo;User Id=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      JwtSettings__Issuer: EstokDemoAPI
+      JwtSettings__Audience: EstokDemoClient
+      JwtSettings__ExpirationInMinutes: "15"
+      Telegram__BotUsername: ${TELEGRAM_BOT_USERNAME:-GlastokBot}
+      Cors__AllowedOrigins__0: http://localhost:5112
+      Cors__AllowedOrigins__1: http://127.0.0.1:5112
+      Cors__AllowAnyHeader: "true"
+      Cors__AllowAnyMethod: "true"
+      Cors__AllowCredentials: "true"
+      # Chat ID için botta /start veya /chatid — yerelde true; 409 çakışmasında .env: TELEGRAM_ENABLE_POLLING=false
+      Telegram__EnablePolling: ${TELEGRAM_ENABLE_POLLING:-true}
+    volumes:
+      - api_einvoice_xml:/app/einvoice-storage
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 90s
+    networks:
+      - estok
+
+  blazor:
+    build:
+      context: .
+      dockerfile: EstokDemo.Blazor/Dockerfile
+    container_name: estok-blazor
+    ports:
+      - "5112:8081"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ASPNETCORE_URLS: http://+:8081
+      ApiSettings__BaseUrl: http://api:8080
+      DOTNET_GCHeapHardLimit: "536870912" # 512MB — 300MB Blazor Server circuit için dar
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped # auto-restart on OOM
+    volumes:
+      # Persist DataProtection keys so antiforgery / cookie tokens survive
+      # container restarts. Without this every rebuild invalidates the
+      # browser's antiforgery cookie and the user sees "Beklenmeyen bir
+      # hata oluştu" + Reload prompt on the next form submit.
+      - blazor_dp_keys:/home/app/.aspnet/DataProtection-Keys
+      # GÜV-13: sunucu tarafı oturumlar (şifreli); yeniden başlatmada oturum düşmez.
+      - blazor_sessions:/home/app/.aspnet/glastok-sessions
+    networks:
+      - estok
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+networks:
+  estok:
+    driver: bridge
+
+volumes:
+  sqlserver_data:
+  api_einvoice_xml:
+  blazor_dp_keys:
+  blazor_sessions:

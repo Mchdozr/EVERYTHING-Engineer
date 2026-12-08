@@ -1,0 +1,105 @@
+@*
+    EmptySearchIllustration — branded illustration for "no search results" states.
+    A magnifying glass hovering over a blank document with placeholder lines.
+    Pencil identity: industrial inspection tool over a workshop document.
+
+    Style:
+    - Stroke-based linework via currentColor
+    - Brand-yellow magnifier handle accent
+    - Subtle dotted corners + dashed search "scan" line
+*@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@(Size * 0.75)"
+     viewBox="0 0 240 180" fill="none"
+     class="gs-illustration gs-illustration--empty-search @CssClass"
+     role="img"
+     aria-hidden="true">
+
+    @* Background blueprint dots *@
+    <defs>
+        <pattern id="gs-illu-dots-search" x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.6" fill="currentColor" opacity="0.10"/>
+        </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="240" height="180" fill="url(#gs-illu-dots-search)"/>
+
+    @* Document — back card (slight offset for depth) *@
+    <rect x="65" y="48" width="100" height="115"
+          rx="3"
+          stroke="currentColor" stroke-width="2"
+          fill="currentColor" fill-opacity="0.04"
+          stroke-linejoin="round"/>
+
+    @* Document — main *@
+    <rect x="55" y="40" width="100" height="115"
+          rx="3"
+          stroke="currentColor" stroke-width="2"
+          fill="var(--gs-bg)"
+          stroke-linejoin="round"/>
+
+    @* Document folded corner *@
+    <path d="M 140 40 L 155 55 L 140 55 Z"
+          stroke="currentColor" stroke-width="2"
+          fill="currentColor" fill-opacity="0.08"
+          stroke-linejoin="round"/>
+
+    @* Placeholder lines on document (faded) *@
+    <line x1="68" y1="68" x2="120" y2="68" stroke="currentColor" stroke-width="2.5" opacity="0.25" stroke-linecap="round"/>
+    <line x1="68" y1="80" x2="135" y2="80" stroke="currentColor" stroke-width="1.5" opacity="0.18" stroke-linecap="round"/>
+    <line x1="68" y1="90" x2="125" y2="90" stroke="currentColor" stroke-width="1.5" opacity="0.18" stroke-linecap="round"/>
+    <line x1="68" y1="100" x2="140" y2="100" stroke="currentColor" stroke-width="1.5" opacity="0.18" stroke-linecap="round"/>
+    <line x1="68" y1="110" x2="115" y2="110" stroke="currentColor" stroke-width="1.5" opacity="0.18" stroke-linecap="round"/>
+
+    @* "No results" emphasis — empty rectangle on doc *@
+    <rect x="68" y="125" width="80" height="22"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-dasharray="4 3"
+          fill="none"
+          opacity="0.4"/>
+
+    @* Magnifying glass — handle (yellow accent) *@
+    <line x1="170" y1="130" x2="210" y2="165"
+          stroke="var(--gs-primary)" stroke-width="8"
+          stroke-linecap="round"/>
+    <line x1="170" y1="130" x2="210" y2="165"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round"/>
+
+    @* Magnifying glass — lens *@
+    <circle cx="155" cy="115" r="32"
+            stroke="currentColor" stroke-width="3"
+            fill="var(--gs-primary)" fill-opacity="0.15"/>
+
+    @* Lens highlight (small arc for glass feel) *@
+    <path d="M 138 100 Q 132 108 134 120"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-linecap="round"
+          opacity="0.5"
+          fill="none"/>
+
+    @* "Scanning" question mark inside lens *@
+    <text x="155" y="123" text-anchor="middle"
+          font-family="var(--gs-font-heading, Space Grotesk, sans-serif)"
+          font-size="22" font-weight="700"
+          fill="currentColor"
+          opacity="0.7">?</text>
+
+    @* Floating dots (suggesting search activity) *@
+    <circle cx="32" cy="60" r="2" fill="var(--gs-primary)" opacity="0.6"/>
+    <circle cx="42" cy="48" r="1.5" fill="currentColor" opacity="0.4"/>
+    <circle cx="200" cy="40" r="2.5" fill="var(--gs-primary)" opacity="0.7"/>
+    <circle cx="215" cy="55" r="1.5" fill="currentColor" opacity="0.4"/>
+
+    @* Corner registration marks *@
+    <path d="M 8 8 L 8 16 M 8 8 L 16 8"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+    <path d="M 232 172 L 232 164 M 232 172 L 224 172"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+</svg>
+
+@code {
+    [Parameter] public int Size { get; set; } = 240;
+    [Parameter] public string? CssClass { get; set; }
+}

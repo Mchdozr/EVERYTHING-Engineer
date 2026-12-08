@@ -1,0 +1,521 @@
+@page "/admin/import"
+@layout MainLayout
+@*  Rol kontrolü AuthorizeView ile Razor seviyesinde yapılır: HTTP seviyesindeki oturum
+    çerezi (GÜV-13) yalnızca oturum kimliği taşır, rol taşımaz; girişin kendisi
+    Pages/_Imports.razor'daki [Authorize] ile korunur. *@
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject ToastService Toasts
+
+<PageTitle>@L.T("scraperimport.title") - Stok Yönetim Sistemi</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <NotAuthorized>
+        <PageShell Title="@L.T("scraperimport.title")">
+            <DashboardCard Title="@L.T("common.error")">
+                <p class="gs-text-muted">@L.T("common.notAuthorized")</p>
+            </DashboardCard>
+        </PageShell>
+    </NotAuthorized>
+    <Authorized>
+<PageShell Title="@L.T("scraperimport.title")"
+           Subtitle="@L.T("scraperimport.subtitle")"
+           BreadcrumbItems="@_crumbs">
+
+    @* ---------- Source Settings ---------- *@
+    <DashboardCard Title="@L.T("scraperimport.section.source")">
+        <div class="scraperimport__form-grid">
+            <FormField Label="@L.T("scraperimport.field.url")"
+                       Required="true"
+                       HelpText="@L.T("scraperimport.help.url.refined")"
+                       HasError="@(!string.IsNullOrEmpty(_urlError))"
+                       ErrorMessage="@_urlError">
+                <input type="url"
+                       inputmode="url"
+                       autocomplete="url"
+                       class="gs-input"
+                       id="scraperimport-url"
+                       placeholder="@L.T("scraperimport.placeholder.url")"
+                       @bind="url"
+                       @bind:event="oninput"
+                       disabled="@(_isPreviewing || _isImporting)" />
+            </FormField>
+
+            <FormField Label="@L.T("scraperimport.field.category")"
+                       Required="true"
+                       HelpText="@L.T("scraperimport.help.category")"
+                       HasError="@(!string.IsNullOrEmpty(_categoryError))"
+                       ErrorMessage="@_categoryError">
+                <select id="scraperimport-category"
+                        class="gs-select"
+                        @bind="selectedCategoryId"
+                        disabled="@(_isPreviewing || _isImporting || _isLoadingCategories)">
+                    @if (_isLoadingCategories)
+                    {
+                        <option value="0">@L.T("import.categoriesLoading")</option>
+                    }
+                    else
+                    {
+                        <option value="0">@L.T("import.selectCategory")</option>
+                        @foreach (var category in _categories)
+                        {
+                            <option value="@category.Id">@category.Name</option>
+                        }
+                    }
+                </select>
+            </FormField>
+        </div>
+
+        @if (!string.IsNullOrEmpty(_errorMessage))
+        {
+            <div class="scraperimport__alert">
+                <AlertBox Variant="danger" Message="@_errorMessage" />
+            </div>
+        }
+
+        <div class="scraperimport__source-actions">
+            <Button Variant="primary"
+                    OnClick="PreviewProducts"
+                    Loading="_isPreviewing"
+                    Disabled="@(string.IsNullOrWhiteSpace(url) || _isImporting)">
+                @L.T("scraperimport.actions.preview")
+            </Button>
+        </div>
+
+        @if (_isPreviewing)
+        {
+            <div class="scraperimport__progress">
+                <ProgressBar Value="_progressPercent"
+                             Label="@L.T("scraperimport.loading.preview")"
+                             Variant="primary" />
+            </div>
+        }
+    </DashboardCard>
+
+    @* ---------- Preview Section ---------- *@
+    @if (_previewProducts.Count > 0)
+    {
+        <DashboardCard Title="@($"{L.T("scraperimport.section.preview")} ({_previewProducts.Count} {L.T("common.product")})")">
+            @if (_previewProducts.Count > _previewLimit)
+            {
+                <div class="scraperimport__alert">
+                    <AlertBox Variant="info"
+                              Message="@string.Format(L.T("scraperimport.preview.truncated"), _previewLimit, _previewProducts.Count)" />
+                </div>
+            }
+
+            <ResponsiveTable Items="_previewItems"
+                             TItem="ScrapedItemRow"
+                             SwitchAtPx="1024"
+                             RowKey="@(r => (object)r.Code)"
+                             Caption="@L.T("scraperimport.section.preview")">
+                <Columns>
+                    <Column TItem="ScrapedItemRow" Title="@L.T("common.code")" Width="160px">
+                        <Template Context="r">
+                            <span class="gs-mono">@r.Code</span>
+                        </Template>
+                    </Column>
+                    <Column TItem="ScrapedItemRow" Title="@L.T("common.name")">
+                        <Template Context="r">
+                            <span class="scraperimport__name" title="@r.Name">@r.Name</span>
+                        </Template>
+                    </Column>
+                    <Column TItem="ScrapedItemRow" Title="@L.T("common.price")" Align="right" Width="120px" Hide="md">
+                        <Template Context="r">
+                            <span class="gs-mono">@L.FormatCurrency(r.UnitPrice)</span>
+                        </Template>
+                    </Column>
+                    <Column TItem="ScrapedItemRow" Title="@L.T("common.stock")" Align="right" Width="90px" Hide="md">
+                        <Template Context="r">
+                            <span class="gs-mono">@r.StockQuantity.Qty()</span>
+                        </Template>
+                    </Column>
+                    <Column TItem="ScrapedItemRow" Title="@L.T("scraperimport.col.status")" Width="120px">
+                        <Template Context="r">
+                            @if (r.HasErrors)
+                            {
+                                <span class="gs-badge gs-badge--danger" title="@r.ErrorText">@L.T("scraperimport.status.error")</span>
+                            }
+                            else
+                            {
+                                <span class="gs-badge gs-badge--success">@L.T("scraperimport.status.ok")</span>
+                            }
+                        </Template>
+                    </Column>
+                </Columns>
+                <MobileCardTemplate Context="r">
+                    <div class="scraperimport__mobile-card">
+                        <div class="scraperimport__mobile-row">
+                            <span class="gs-mono gs-text-bold">@r.Code</span>
+                            @if (r.HasErrors)
+                            {
+                                <span class="gs-badge gs-badge--danger">@L.T("scraperimport.status.error")</span>
+                            }
+                            else
+                            {
+                                <span class="gs-badge gs-badge--success">@L.T("scraperimport.status.ok")</span>
+                            }
+                        </div>
+                        <div class="scraperimport__mobile-name">@r.Name</div>
+                        <div class="scraperimport__mobile-meta">
+                            <span class="gs-text-muted">@L.T("common.price"):</span>
+                            <span class="gs-mono">@L.FormatCurrency(r.UnitPrice)</span>
+                            <span class="gs-text-muted">@L.T("common.stock"):</span>
+                            <span class="gs-mono">@r.StockQuantity.Qty()</span>
+                        </div>
+                        @if (r.HasErrors)
+                        {
+                            <div class="scraperimport__mobile-error">@r.ErrorText</div>
+                        }
+                    </div>
+                </MobileCardTemplate>
+            </ResponsiveTable>
+
+            <div class="scraperimport__import-actions">
+                <Button Variant="ghost"
+                        OnClick="CancelPreview"
+                        Disabled="@_isImporting">
+                    @L.T("scraperimport.actions.cancel")
+                </Button>
+                <Button Variant="primary"
+                        OnClick="ConfirmAndImport"
+                        Loading="_isImporting"
+                        Disabled="@(_previewProducts.Count == 0 || selectedCategoryId == 0 || _validRowCount == 0)">
+                    @($"{L.T("scraperimport.actions.import")} ({_validRowCount})")
+                </Button>
+            </div>
+
+            @if (_isImporting)
+            {
+                <div class="scraperimport__progress">
+                    <ProgressBar Value="_progressPercent"
+                                 Label="@L.T("scraperimport.loading.import")"
+                                 Variant="primary" />
+                </div>
+            }
+        </DashboardCard>
+    }
+
+    @* ---------- Import Result ---------- *@
+    @if (_importResult is not null)
+    {
+        <DashboardCard Title="@L.T("scraperimport.section.result")">
+            <div class="scraperimport__alert">
+                <AlertBox Variant="@(_importResult.Success ? "success" : "danger")"
+                          Message="@_importResultMessage" />
+            </div>
+
+            @if (_importResultFailures.Count > 0)
+            {
+                <h4 class="scraperimport__failures-title">@L.T("scraperimport.result.failures")</h4>
+                <ResponsiveTable Items="_importResultFailures"
+                                 TItem="ScrapedItemRow"
+                                 SwitchAtPx="1024"
+                                 RowKey="@(r => (object)r.Code)"
+                                 Caption="@L.T("scraperimport.result.failures")">
+                    <Columns>
+                        <Column TItem="ScrapedItemRow" Title="@L.T("common.code")" Width="160px">
+                            <Template Context="r">
+                                <span class="gs-mono">@r.Code</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ScrapedItemRow" Title="@L.T("common.name")">
+                            <Template Context="r">@r.Name</Template>
+                        </Column>
+                        <Column TItem="ScrapedItemRow" Title="@L.T("scraperimport.col.error")">
+                            <Template Context="r">
+                                <span class="scraperimport__error-text">@r.ErrorText</span>
+                            </Template>
+                        </Column>
+                    </Columns>
+                    <MobileCardTemplate Context="r">
+                        <div class="scraperimport__mobile-card">
+                            <div class="scraperimport__mobile-row">
+                                <span class="gs-mono gs-text-bold">@r.Code</span>
+                            </div>
+                            <div class="scraperimport__mobile-name">@r.Name</div>
+                            <div class="scraperimport__mobile-error">@r.ErrorText</div>
+                        </div>
+                    </MobileCardTemplate>
+                </ResponsiveTable>
+            }
+        </DashboardCard>
+    }
+
+</PageShell>
+
+<ConfirmDialog @ref="_importConfirm" />
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private string url = string.Empty;
+    private int selectedCategoryId = 0;
+
+    private List<CategoryDto> _categories = new();
+    private List<ProductDto> _previewProducts = new();
+    private List<ScrapedItemRow> _previewItems = new();
+    private List<ScrapedItemRow> _importResultFailures = new();
+    private ScraperImportResponse? _importResult;
+    private string _importResultMessage = string.Empty;
+    private int _validRowCount;
+
+    private bool _isLoadingCategories = true;
+    private bool _isPreviewing;
+    private bool _isImporting;
+
+    private string? _errorMessage;
+    private string? _urlError;
+    private string? _categoryError;
+
+    private double _progressPercent;
+    private const int _previewLimit = 50;
+
+    private ConfirmDialog? _importConfirm;
+    private List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _crumbs = new List<Breadcrumb.BreadcrumbItem>
+        {
+            new(L.T("nav.home"), "/"),
+            new(L.T("nav.products"), "/products"),
+            new(L.T("scraperimport.title"))
+        };
+
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        try
+        {
+            _isLoadingCategories = true;
+            _categories = await ApiService.GetCategoriesAsync();
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = UiErrors.Format(ex, L, "scraperimport.categories", L.T("import.categoriesLoadFailed").TrimEnd(' ', '.'));
+        }
+        finally
+        {
+            _isLoadingCategories = false;
+        }
+    }
+
+    private async Task PreviewProducts()
+    {
+        _urlError = null;
+        _categoryError = null;
+        _errorMessage = null;
+        _importResult = null;
+        _importResultFailures = new();
+
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            _urlError = L.T("import.enterUrl");
+            return;
+        }
+
+        _isPreviewing = true;
+        _progressPercent = 10;
+        _previewProducts.Clear();
+        _previewItems.Clear();
+
+        try
+        {
+            _progressPercent = 35;
+            StateHasChanged();
+
+            var response = await ApiService.PreviewScraperAsync(url);
+            _progressPercent = 80;
+
+            if (response.Success)
+            {
+                _previewProducts = response.Products;
+                _previewItems = BuildRows(_previewProducts);
+                _validRowCount = _previewItems.Count(r => !r.HasErrors);
+                _progressPercent = 100;
+
+                Toasts.Success(string.Format(L.T("scraperimport.toast.previewLoaded"), _previewProducts.Count));
+            }
+            else
+            {
+                _errorMessage = string.IsNullOrWhiteSpace(response.Message)
+                    ? UiErrors.Format(new Exception(), L, "scraperimport.preview.fail", L.T("import.fetchFailed"))
+                    : UiErrors.Format(new Exception(response.Message), L, "scraperimport.preview.api", L.T("import.fetchFailed"));
+                Toasts.Error(_errorMessage);
+            }
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = UiErrors.Format(ex, L, "scraperimport.scrape", L.T("scraperimport.error.scrape"));
+            Toasts.Error(_errorMessage);
+        }
+        finally
+        {
+            _isPreviewing = false;
+            _progressPercent = 0;
+        }
+    }
+
+    private async Task ConfirmAndImport()
+    {
+        _urlError = null;
+        _categoryError = null;
+        _errorMessage = null;
+
+        if (_previewProducts.Count == 0)
+        {
+            _errorMessage = L.T("import.previewFirst");
+            return;
+        }
+
+        if (selectedCategoryId == 0)
+        {
+            _categoryError = L.T("import.selectCategoryFirst");
+            return;
+        }
+
+        if (_importConfirm is null) return;
+
+        var confirmed = await _importConfirm.ShowAsync(
+            L.T("scraperimport.confirm.import.title"),
+            string.Format(L.T("scraperimport.confirm.import.message"), _validRowCount),
+            "default");
+
+        if (!confirmed) return;
+
+        await ImportProducts();
+    }
+
+    private async Task ImportProducts()
+    {
+        _isImporting = true;
+        _errorMessage = null;
+        _progressPercent = 10;
+        _importResultFailures = new();
+
+        try
+        {
+            _progressPercent = 40;
+            StateHasChanged();
+
+            var response = await ApiService.ImportScraperAsync(url, selectedCategoryId);
+            _progressPercent = 90;
+
+            _importResult = response;
+
+            if (response.Success)
+            {
+                var failed = Math.Max(0, _validRowCount - response.ImportedCount);
+                _importResultMessage = string.Format(
+                    L.T("scraperimport.success.summary"),
+                    response.ImportedCount,
+                    failed);
+
+                if (failed > 0)
+                {
+                    // The API does not currently return per-row failure detail.
+                    // Surface the raw count so the user understands the discrepancy.
+                    _importResultFailures = _previewItems
+                        .Where(r => r.HasErrors)
+                        .ToList();
+                }
+
+                Toasts.Success(string.Format(L.T("scraperimport.toast.importDone"), response.ImportedCount));
+
+                // Reset for next operation but keep the result card visible.
+                _previewProducts.Clear();
+                _previewItems.Clear();
+                _validRowCount = 0;
+                url = string.Empty;
+            }
+            else
+            {
+                _importResultMessage = string.IsNullOrWhiteSpace(response.Message)
+                    ? UiErrors.Format(new Exception(), L, "scraperimport.import.fail", L.T("import.importFailed"))
+                    : UiErrors.Format(new Exception(response.Message), L, "scraperimport.import.api", L.T("import.importFailed"));
+                _errorMessage = _importResultMessage;
+                Toasts.Error(_errorMessage);
+            }
+
+            _progressPercent = 100;
+        }
+        catch (Exception ex)
+        {
+            _errorMessage = UiErrors.Format(ex, L, "scraperimport.import", L.T("scraperimport.error.import"));
+            _importResultMessage = _errorMessage;
+            _importResult = new ScraperImportResponse { Success = false, Message = _importResultMessage };
+            Toasts.Error(_errorMessage);
+        }
+        finally
+        {
+            _isImporting = false;
+            _progressPercent = 0;
+        }
+    }
+
+    private void CancelPreview()
+    {
+        _previewProducts.Clear();
+        _previewItems.Clear();
+        _validRowCount = 0;
+        _errorMessage = null;
+        _urlError = null;
+        _categoryError = null;
+    }
+
+    private List<ScrapedItemRow> BuildRows(List<ProductDto> products)
+    {
+        var rows = new List<ScrapedItemRow>(products.Count);
+        var seenCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var p in products)
+        {
+            var errors = new List<string>();
+
+            if (string.IsNullOrWhiteSpace(p.Code))
+            {
+                errors.Add(L.T("scraperimport.error.row.missingCode"));
+            }
+            else if (!seenCodes.Add(p.Code))
+            {
+                errors.Add(L.T("scraperimport.error.row.duplicateCode"));
+            }
+
+            if (string.IsNullOrWhiteSpace(p.Name))
+            {
+                errors.Add(L.T("scraperimport.error.row.missingName"));
+            }
+
+            if (p.UnitPrice < 0)
+            {
+                errors.Add(L.T("scraperimport.error.row.negativePrice"));
+            }
+
+            rows.Add(new ScrapedItemRow
+            {
+                Code = p.Code ?? string.Empty,
+                Name = p.Name ?? string.Empty,
+                UnitPrice = p.UnitPrice,
+                StockQuantity = p.StockQuantity,
+                Errors = errors
+            });
+        }
+
+        return rows;
+    }
+
+    private sealed class ScrapedItemRow
+    {
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public decimal UnitPrice { get; set; }
+        public decimal StockQuantity { get; set; }
+        public List<string> Errors { get; set; } = new();
+        public bool HasErrors => Errors.Count > 0;
+        public string ErrorText => string.Join(" • ", Errors);
+    }
+}

@@ -1,0 +1,93 @@
+/* BEM layout for <SimpleBarChart /> — design-system .gs-bar-chart ile çakışmaması için gs-simple-bar-chart */
+
+.gs-simple-bar-chart {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-3);
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+    align-items: stretch;
+    box-sizing: border-box;
+}
+
+.gs-simple-bar-chart__title {
+    font-size: var(--gs-text-sm);
+    font-weight: 600;
+    color: var(--gs-text-secondary);
+}
+
+.gs-simple-bar-chart__container {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+    gap: var(--gs-space-2);
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.gs-simple-bar-chart__bar-wrapper {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--gs-space-2);
+    min-height: 0;
+}
+
+.gs-simple-bar-chart__bar-wrapper--clickable {
+    cursor: pointer;
+    border-radius: var(--gs-radius-sm);
+    transition: background-color var(--gs-transition-fast);
+}
+
+.gs-simple-bar-chart__bar-wrapper--clickable:hover .gs-simple-bar-chart__bar,
+.gs-simple-bar-chart__bar-wrapper--clickable:focus-visible .gs-simple-bar-chart__bar {
+    filter: brightness(1.12);
+}
+
+.gs-simple-bar-chart__bar-wrapper--clickable:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+.gs-simple-bar-chart__bar {
+    width: min(100%, 52px);
+    min-height: 4px;
+    background: var(--gs-primary);
+    border-radius: var(--gs-radius-sm) var(--gs-radius-sm) 0 0;
+    transition: height 0.35s ease;
+    box-sizing: border-box;
+}
+
+.gs-simple-bar-chart__bar--highlighted {
+    background: var(--gs-success, #22c55e);
+}
+
+.gs-simple-bar-chart__label {
+    font-size: var(--gs-text-xs);
+    color: var(--gs-text-muted);
+    text-align: center;
+    line-height: 1.25;
+    width: 100%;
+    max-height: 2.6em;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    word-break: break-word;
+}
+
+@media (max-width: 640px) {
+    .gs-simple-bar-chart__container {
+        gap: var(--gs-space-1);
+    }
+
+    .gs-simple-bar-chart__label {
+        font-size: 10px;
+    }
+}

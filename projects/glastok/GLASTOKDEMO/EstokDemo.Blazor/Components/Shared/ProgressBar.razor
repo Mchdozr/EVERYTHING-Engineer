@@ -1,0 +1,32 @@
+@* Progress bar component *@
+
+<div class="gs-progress @(Compact ? "gs-progress--compact" : "") @CssClass">
+    @if (ShowLabel)
+    {
+        <div class="gs-progress__header">
+            @if (!string.IsNullOrEmpty(Label))
+            {
+                <span class="gs-progress__label">@Label</span>
+            }
+            <span class="gs-progress__value">@Value%</span>
+        </div>
+    }
+    <div class="gs-progress__track">
+        <div class="gs-progress__bar gs-progress__bar--@Variant"
+             style="width: @Math.Min(Math.Max(Value, 0), 100)%"
+             role="progressbar"
+             aria-valuenow="@Value"
+             aria-valuemin="0"
+             aria-valuemax="100">
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public double Value { get; set; } = 0;
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public bool ShowLabel { get; set; } = true;
+    [Parameter] public string Variant { get; set; } = "primary"; // primary, success, warning, danger
+    [Parameter] public bool Compact { get; set; } = false;
+    [Parameter] public string? CssClass { get; set; }
+}

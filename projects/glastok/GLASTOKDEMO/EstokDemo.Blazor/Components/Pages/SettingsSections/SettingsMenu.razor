@@ -1,0 +1,215 @@
+@*
+    SettingsMenu — /settings/menu section.
+
+    Audit context (06-settings-auth-misc.md, MenuSettings + Settings menu tab):
+      - C1 (MenuSettings): two parallel menu editors with two different
+        DnD implementations. This is now the SINGLE canonical editor.
+      - H1 (MenuSettings): native HTML5 DnD doesn't work on mobile — we use
+        Sortable.js via the existing glasstockSortable interop, which has
+        touch support and was already wired up in the legacy Settings page.
+      - H2: Save no longer hard-reloads the page; it updates state and
+        notifies via toast. The sidebar will refresh on next render via
+        the existing IMenuService cache invalidation.
+      - H3 (Settings menu tab): "Reset" semantics were ambiguous. Here it
+        means "revert unsaved changes to the last saved snapshot". A
+        separate "Reset to default" action calls the API ResetMenuItemsAsync
+        and is guarded by ConfirmDialog (audit MenuSettings.H3).
+
+    Permission gate: CanManageSettings.
+*@
+
+@using EstokDemo.Blazor.Components.Layout.Models
+@using EstokDemo.Blazor.Components.Layout.Services
+@inject IMenuService MenuService
+@inject IJSRuntime JSRuntime
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@implements IAsyncDisposable
+
+@if (!_canAccess)
+{
+    <EmptyState Title="@L.T("settings.permission.denied")" IconName="AlertCircleIcon" />
+}
+else if (_menuItems == null)
+{
+    @* Canonical skeleton loader (replaces inline spinner block) *@
+    <div class="settings-section-stack">
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="5" Columns="2" />
+        </DashboardCard>
+    </div>
+}
+else
+{
+    <div class="settings-section-stack">
+        <DashboardCard Title="@L.T("settings.menuTitle")">
+            <AlertBox Variant="info">
+                @L.T("settingsMenu.alert.dragHint")
+            </AlertBox>
+
+            <div class="settings-menu-list">
+                @foreach (var item in _menuItems.Where(x => !x.IsSectionHeader).OrderBy(x => x.Order))
+                {
+                    <div class="settings-menu-row" @key="item" draggable="true" data-id="@item.Id">
+                        <div class="settings-menu-row__grip" aria-hidden="true">
+                            <GripIcon Size="16" />
+                        </div>
+                        <div class="settings-menu-row__content">
+                            <div class="settings-menu-row__title">@item.Title</div>
+                            <div class="settings-menu-row__href">@item.Href</div>
+                        </div>
+                        <label class="settings-switch" @onclick:stopPropagation="true">
+                            <input type="checkbox"
+                                   checked="@item.IsVisible"
+                                   @onchange="e => ToggleVisibility(item, e)" />
+                            <span class="settings-switch__slider"></span>
+                        </label>
+                    </div>
+                }
+            </div>
+
+            <div class="settings-actions">
+                <Button Variant="outline" OnClick="ConfirmReset">
+                    <IconLeft><TrashIcon Size="14" /></IconLeft>
+                    <ChildContent>@L.T("settingsMenu.actions.resetDefault")</ChildContent>
+                </Button>
+                <Button Variant="primary" OnClick="SaveMenu" Loading="_saving">
+                    <IconLeft><SaveIcon Size="14" /></IconLeft>
+                    <ChildContent>@L.T("common.save")</ChildContent>
+                </Button>
+            </div>
+        </DashboardCard>
+    </div>
+}
+
+<ConfirmDialog @ref="_resetConfirm"
+               Variant="danger"
+               Title="@L.T("settingsMenu.confirm.reset.title")"
+               Message="@L.T("settingsMenu.confirm.reset.message")"
+               ConfirmText="@L.T("settingsMenu.actions.resetDefault")"
+               CancelText="@L.T("common.cancel")" />
+
+@code {
+    private List<MenuItem>? _menuItems;
+    private DotNetObjectReference<SettingsMenu>? _dotNetRef;
+    private bool _sortableInitialized;
+    private bool _canAccess;
+    private bool _saving;
+    private ConfirmDialog? _resetConfirm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        _canAccess = PermissionService.HasPermission(p => p.CanManageSettings)
+                  || PermissionService.HasPermission(p => p.CanAccessSettingsMenu);
+        if (!_canAccess)
+        {
+            return;
+        }
+        _menuItems = await MenuService.GetMenuItemsAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_canAccess) return;
+        if (_menuItems != null && !_sortableInitialized)
+        {
+            // Defer until after the DOM is rendered. Sortable.js is responsible
+            // for emitting reorder events that flow back into OnJsReorder.
+            _dotNetRef ??= DotNetObjectReference.Create(this);
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("glasstockSortable.init", _dotNetRef);
+                _sortableInitialized = true;
+            }
+            catch (JSDisconnectedException) { /* circuit teardown */ }
+        }
+    }
+
+    [JSInvokable]
+    public void OnJsReorder(string[] newOrder)
+    {
+        if (_menuItems == null) return;
+        var lookup = _menuItems.Where(x => !x.IsSectionHeader).ToDictionary(x => x.Id);
+        for (int i = 0; i < newOrder.Length; i++)
+        {
+            if (lookup.TryGetValue(newOrder[i], out var item))
+            {
+                item.Order = i;
+            }
+        }
+        StateHasChanged();
+    }
+
+    private void ToggleVisibility(MenuItem item, ChangeEventArgs e)
+    {
+        if (e.Value is bool isVisible)
+        {
+            item.IsVisible = isVisible;
+        }
+    }
+
+    private async Task SaveMenu()
+    {
+        if (_menuItems == null) return;
+        _saving = true;
+        try
+        {
+            await MenuService.SaveMenuItemsAsync(_menuItems);
+            Toasts.Success(L.T("settingsMenu.success.saved"));
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.menu.save", L.T("settingsMenu.error.save")));
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ConfirmReset()
+    {
+        if (_resetConfirm is null) return;
+        var ok = await _resetConfirm.ShowAsync();
+        if (!ok) return;
+        await ResetMenu();
+    }
+
+    private async Task ResetMenu()
+    {
+        try
+        {
+            // Tear down Sortable so it re-initializes against the new DOM
+            // when the menu re-renders.
+            try { await JSRuntime.InvokeVoidAsync("glasstockSortable.destroy"); }
+            catch (JSDisconnectedException) { }
+
+            await MenuService.ResetMenuItemsAsync();
+            _menuItems = await MenuService.GetMenuItemsAsync();
+            _sortableInitialized = false;
+            Toasts.Success(L.T("settingsMenu.success.reset"));
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.menu.save", L.T("settingsMenu.error.save")));
+        }
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_sortableInitialized)
+        {
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("glasstockSortable.destroy");
+            }
+            catch (JSDisconnectedException) { }
+            catch (TaskCanceledException) { }
+        }
+        _dotNetRef?.Dispose();
+    }
+}

@@ -1,0 +1,92 @@
+@page "/kvkk"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Shared.Services
+@inject ApiService ApiService
+@inject LocalizationService L
+
+<PageTitle>@L.T("privacy.title") - Stok Yönetim Sistemi</PageTitle>
+
+@*
+    GÜV-17 (KVKK asgari paket): çalışanlara ve başvuran müşterilere verilecek aydınlatma metni
+    şablonu. Veri sorumlusu kimliği firma profilinden doldurulur. Saklama süreleri API'deki
+    "DataRetention" varsayılanlarıyla aynıdır. Metin hukuki danışmanla gözden geçirilmelidir.
+*@
+
+<PageShell Title="@L.T("privacy.title")" Subtitle="@L.T("privacy.subtitle")">
+    <DashboardCard CssClass="privacy-card">
+        <div class="privacy-text">
+        <p class="gs-text-muted"><em>Bu metin bir şablondur; yayımlamadan veya müşterilerinizle paylaşmadan önce hukuk danışmanınızla gözden geçirin.</em></p>
+
+        <h2>1. Veri sorumlusu</h2>
+        <p>
+            <strong>@(string.IsNullOrWhiteSpace(company?.CompanyTitle) ? "[Firma unvanı — Ayarlar > Firma Profili]" : company!.CompanyTitle)</strong>
+            @if (!string.IsNullOrWhiteSpace(company?.Address))
+            {
+                <br />@company!.Address
+            }
+            @if (!string.IsNullOrWhiteSpace(company?.TaxNumber))
+            {
+                <br />@($"Vergi dairesi / no: {company!.TaxOffice} / {company.TaxNumber}")
+            }
+        </p>
+
+        <h2>2. İşlenen kişisel veriler</h2>
+        <ul>
+            <li><strong>Müşteriler:</strong> ad soyad veya firma unvanı, vergi/TC kimlik numarası, vergi dairesi, telefon, e-posta, adres ve teslimat adresi, sipariş ve fatura bilgileri.</li>
+            <li><strong>Çalışanlar (uygulama kullanıcıları):</strong> ad, kullanıcı adı, e-posta, telefon, isteğe bağlı Telegram sohbet kimliği, oturum ve işlem kayıtları (IP adresi dahil).</li>
+        </ul>
+
+        <h2>3. İşleme amaçları ve hukuki sebepler</h2>
+        <ul>
+            <li>Satış, sipariş, sevkiyat, faturalama ve stok süreçlerinin yürütülmesi — sözleşmenin kurulması ve ifası (KVKK md. 5/2-c).</li>
+            <li>Vergi ve ticaret mevzuatından doğan yükümlülükler (e-Fatura, defter ve belge saklama) — hukuki yükümlülük (md. 5/2-ç).</li>
+            <li>Bilgi güvenliği, yetkisiz erişimin önlenmesi ve işlem kaydı (denetim izi) — meşru menfaat (md. 5/2-f).</li>
+        </ul>
+
+        <h2>4. Aktarım</h2>
+        <ul>
+            <li>e-Fatura/e-Arşiv için Gelir İdaresi Başkanlığı ve özel entegratör (hukuki yükümlülük).</li>
+            <li>İsteğe bağlı Telegram bildirimleri yurt dışındaki sunucular üzerinden iletilir; bu mesajlarda müşterilere ait kişisel veri (ad, adres) bulunmaz, yalnızca sipariş numarası ve ürün bilgisi yer alır.</li>
+        </ul>
+
+        <h2>5. Saklama süreleri</h2>
+        <ul>
+            <li>Fatura, sipariş ve stok kayıtları: ilgili mevzuattaki süreler boyunca (Vergi Usul Kanunu 5 yıl, Türk Ticaret Kanunu 10 yıl).</li>
+            <li>Oturum kayıtları (IP adresi dahil): 30 gün. Uygulama içi bildirimler: 180 gün. İşlem (denetim) kayıtları: 2 yıl.</li>
+            <li>Süresi dolan kayıtlar sistem tarafından otomatik silinir. Kesilmiş faturası bulunmayan müşterilerin kişisel verileri talep üzerine silinir (anonimleştirilir).</li>
+        </ul>
+
+        <h2>6. İlgili kişinin hakları (KVKK md. 11)</h2>
+        <p>
+            Kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi ve kopyasını talep etme, işlenme
+            amacını ve amacına uygun kullanılıp kullanılmadığını öğrenme, aktarıldığı üçüncü kişileri bilme, eksik
+            veya yanlış işlenmişse düzeltilmesini, şartları oluşmuşsa silinmesini veya yok edilmesini isteme, bu
+            işlemlerin aktarılan üçüncü kişilere bildirilmesini isteme, otomatik sistemlerle analiz sonucu aleyhinize
+            bir sonuç doğmasına itiraz etme ve kanuna aykırı işleme nedeniyle zarara uğramanız hâlinde zararın
+            giderilmesini talep etme haklarına sahipsiniz.
+        </p>
+        <p>
+            Başvurularınızı yukarıdaki veri sorumlusuna yazılı olarak iletebilirsiniz; en geç 30 gün içinde ücretsiz
+            yanıtlanır. Müşteri kaydınızdaki kişisel veriler sistemden dışa aktarılarak size verilebilir veya silinebilir.
+        </p>
+        </div>
+    </DashboardCard>
+</PageShell>
+
+@code {
+    private CompanyProfileSummaryDto? company;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            company = await ApiService.GetCompanyProfileSummaryAsync();
+        }
+        catch
+        {
+            // Firma profili okunamazsa şablon yer tutucularıyla gösterilir.
+            company = null;
+        }
+    }
+}

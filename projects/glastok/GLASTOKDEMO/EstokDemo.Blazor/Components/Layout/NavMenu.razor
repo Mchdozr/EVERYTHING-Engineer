@@ -1,0 +1,369 @@
+@using EstokDemo.Blazor.Components.Layout.Models
+@using EstokDemo.Blazor.Components.Layout.Services
+@using EstokDemo.Shared.DTOs
+@using System.Text.Json
+@using Microsoft.AspNetCore.Components.Authorization
+@implements IDisposable
+@inject IJSRuntime JSRuntime
+@inject IMenuService MenuService
+@inject LocalizationService L
+@inject AuthenticationStateProvider AuthStateProvider
+@inject EstokDemo.Blazor.Services.AuthService AuthService
+@inject EstokDemo.Blazor.Services.PermissionService PermissionService
+@inject EstokDemo.Blazor.Services.FeatureFlags Features
+@inject EstokDemo.Blazor.Services.CircuitBootstrap CircuitBootstrap
+@inject NavigationManager Navigation
+
+<!-- Logo Section -->
+<div class="nav-logo-section">
+    <a href="/" class="nav-logo-link" aria-label="GlaStok — anasayfa">
+        <div class="nav-logo-square" aria-hidden="true">
+            @if (!_logoFailed)
+            {
+                <img src="/glastok-brand.png?v=20260516" alt="" class="nav-logo-img" @onerror="() => _logoFailed = true" />
+            }
+        </div>
+        <span class="nav-logo-text">GLASTOK</span>
+    </a>
+</div>
+<div class="nav-logo-rule" aria-hidden="true"></div>
+
+<!-- Navigation -->
+<nav id="sidebar-nav" class="nav-main" aria-label="@L.T("nav.mainAriaLabel")">
+    @if (navItems != null)
+    {
+        @foreach (var item in navItems.OrderBy(x => x.Order))
+        {
+            @if (item.IsSectionHeader)
+            {
+                @if (item.Id != "section-operations" && HasVisibleChildren(item.Title))
+                {
+                    var sectionTitle = GetSectionTitle(item.Title);
+                    if (!string.IsNullOrWhiteSpace(sectionTitle)
+                        && !sectionTitle.Contains("operasyon", StringComparison.OrdinalIgnoreCase)
+                        && !sectionTitle.Contains("işlem", StringComparison.OrdinalIgnoreCase)
+                        && !sectionTitle.Contains("islem", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <div class="nav-section">
+                            <div class="nav-divider"></div>
+                            <div class="nav-section-title">@sectionTitle</div>
+                        </div>
+                    }
+                }
+            }
+            else if (item.IsVisible && IsMenuItemAllowed(item.Id))
+            {
+                <NavLink href="@item.Href" Match="@(item.Href == "/" ? NavLinkMatch.All : NavLinkMatch.Prefix)"
+                         class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+                         aria-current="@(IsActive(item.Href, item.Href == "/") ? "page" : null)"
+                         title="@GetNavText(item.Id)">
+                    <span class="sidebar-nav-dot" aria-hidden="true"></span>
+                    @RenderNavIcon(item.IconType)
+                    <span class="sidebar-nav-text">@GetNavText(item.Id)</span>
+                </NavLink>
+            }
+        }
+    }
+
+    <!-- e-Fatura Section (ÜRN-08: Features:EInvoice kapalıyken gizli) -->
+    @if (Features.EInvoice && HasPermission(p => p.CanViewEInvoice))
+    {
+        <div class="nav-section">
+            <div class="nav-divider"></div>
+            <div class="nav-section-title">E-FATURA</div>
+        </div>
+        <NavLink href="/einvoice" class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+                 aria-current="@(IsActive("/einvoice") ? "page" : null)" title="E-FATURA GEÇMİŞİ">
+            <span class="sidebar-nav-dot" aria-hidden="true"></span>
+            <TagIcon Size="20" />
+            <span class="sidebar-nav-text">E-FATURA GEÇMİŞİ</span>
+        </NavLink>
+    }
+
+    <!-- Ayarlar: tüm ayar alt izinlerinden en az biri veya genel ayar yönetimi -->
+    @if (HasSettingsNavAccess())
+    {
+        <div class="nav-divider"></div>
+        <NavLink href="/settings" Match="NavLinkMatch.Prefix"
+                 class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+                 aria-current="@(IsActive("/settings") ? "page" : null)" title="@L.T("nav.settings")">
+            <span class="sidebar-nav-dot" aria-hidden="true"></span>
+            <SettingsIcon Size="20" />
+            <span class="sidebar-nav-text">@L.T("nav.settings")</span>
+        </NavLink>
+    }
+
+    <AuthorizeView Roles="Admin">
+        <Authorized>
+            <div class="nav-divider"></div>
+            <NavLink href="/admin/import" class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+                     aria-current="@(IsActive("/admin/import") ? "page" : null)" title="@L.T("nav.import")">
+                <span class="sidebar-nav-dot" aria-hidden="true"></span>
+                <ImportIcon Size="20" />
+                <span class="sidebar-nav-text">@L.T("nav.import")</span>
+            </NavLink>
+            <NavLink href="/admin/product-file-import" class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+                     aria-current="@(IsActive("/admin/product-file-import") ? "page" : null)" title="@L.T("nav.productFileImport")">
+                <span class="sidebar-nav-dot" aria-hidden="true"></span>
+                <ImportIcon Size="20" />
+                <span class="sidebar-nav-text">@L.T("nav.productFileImport")</span>
+            </NavLink>
+            <NavLink href="/admin/users" class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+                     aria-current="@(IsActive("/admin/users") ? "page" : null)" title="KULLANICILAR">
+                <span class="sidebar-nav-dot" aria-hidden="true"></span>
+                <UserIcon Size="20" />
+                <span class="sidebar-nav-text">KULLANICILAR</span>
+            </NavLink>
+            <NavLink href="/admin/setup" class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+                     aria-current="@(IsActive("/admin/setup") ? "page" : null)" title="@L.T("nav.setup")">
+                <span class="sidebar-nav-dot" aria-hidden="true"></span>
+                <SettingsIcon Size="20" />
+                <span class="sidebar-nav-text">@L.T("nav.setup")</span>
+            </NavLink>
+            <NavLink href="/admin/activity-log" class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+                     aria-current="@(IsActive("/admin/activity-log") ? "page" : null)" title="AKTİVİTE TAKİP">
+                <span class="sidebar-nav-dot" aria-hidden="true"></span>
+                <EyeIcon Size="20" />
+                <span class="sidebar-nav-text">AKTİVİTE TAKİP</span>
+            </NavLink>
+        </Authorized>
+    </AuthorizeView>
+
+    @* GÜV-17: aydınlatma metni tüm kullanıcılara açık. *@
+    <div class="nav-divider"></div>
+    <NavLink href="/kvkk" class="sidebar-nav-item" ActiveClass="sidebar-nav-item--active"
+             aria-current="@(IsActive("/kvkk") ? "page" : null)" title="@L.T("nav.privacy")">
+        <span class="sidebar-nav-dot" aria-hidden="true"></span>
+        <EyeIcon Size="20" />
+        <span class="sidebar-nav-text">@L.T("nav.privacy")</span>
+    </NavLink>
+</nav>
+
+<!-- User Profile Section -->
+<AuthorizeView>
+    <Authorized Context="authContext">
+        <div class="nav-user-wrapper">
+            <div class="nav-user-accent" aria-hidden="true"></div>
+            <div class="nav-user-section">
+                <div class="nav-user-avatar" aria-hidden="true">
+                    <span class="nav-user-avatar-mark">@GetUserInitials(authContext.User.Identity?.Name)</span>
+                </div>
+                <div class="nav-user-info">
+                    <span class="nav-user-name">@authContext.User.Identity?.Name</span>
+                    <AuthorizeView Roles="Admin">
+                        <Authorized Context="adminContext">
+                            <span class="nav-user-role">[ADMIN]</span>
+                        </Authorized>
+                        <NotAuthorized Context="notAdminContext">
+                            <span class="nav-user-role">[@GetUserRoleLabel(authContext.User)]</span>
+                        </NotAuthorized>
+                    </AuthorizeView>
+                </div>
+                <button class="nav-logout-btn" @onclick="HandleLogout"
+                        title="@L.T("profile.logout")"
+                        aria-label="@L.T("profile.logout")">
+                    <LogoutIcon Size="18" />
+                </button>
+            </div>
+        </div>
+    </Authorized>
+</AuthorizeView>
+
+
+@code {
+    // CSP (GÜV-13): satır içi onerror yerine; logo yüklenemezse gizlenir.
+    private bool _logoFailed;
+
+    private List<MenuItem>? navItems;
+
+    protected override void OnInitialized()
+    {
+        L.OnLanguageChanged += StateHasChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+        PermissionService.PermissionsChanged += OnPermissionsChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await CircuitBootstrap.EnsureAppReadyAsync();
+            navItems = await MenuService.GetMenuItemsAsync();
+            StateHasChanged();
+            await JSRuntime.InvokeVoidAsync("glasstockSidebar.initCollapse");
+        }
+    }
+
+    /// <summary>
+    /// Returns true when the current URL matches the given href.
+    /// Used to emit aria-current="page" on the active NavLink (Blazor's NavLink
+    /// adds the active CSS class but not the aria attribute).
+    /// </summary>
+    private bool IsActive(string href, bool exact = false)
+    {
+        var current = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        // Strip query string and trailing slash for comparison
+        var qIdx = current.IndexOf('?');
+        if (qIdx >= 0) current = current.Substring(0, qIdx);
+        if (current.Length > 1 && current.EndsWith('/')) current = current.TrimEnd('/');
+        var target = href;
+        if (target.Length > 1 && target.EndsWith('/')) target = target.TrimEnd('/');
+
+        if (exact || target == "/")
+        {
+            return string.Equals(current, target, StringComparison.OrdinalIgnoreCase);
+        }
+        return current.Equals(target, StringComparison.OrdinalIgnoreCase)
+            || current.StartsWith(target + "/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        // Close the mobile drawer from a single source of truth — after the
+        // router has actually moved. Doing this from per-NavLink @onclick
+        // handlers raced with the NavLink's own navigation and produced URL
+        // changes without content changes (especially with enhanced nav).
+        InvokeAsync(async () =>
+        {
+            await CloseMenu();
+            StateHasChanged();
+        });
+    }
+
+    private void OnPermissionsChanged() => InvokeAsync(StateHasChanged);
+
+    private bool HasSettingsNavAccess()
+        => PermissionService.HasPermission(p => p.CanManageSettings)
+           || PermissionService.HasPermission(p => p.CanViewSettingsProfile)
+           || PermissionService.HasPermission(p => p.CanAccessSettingsCompany)
+           || PermissionService.HasPermission(p => p.CanAccessSettingsGeneral)
+           || PermissionService.HasPermission(p => p.CanAccessSettingsMenu)
+           || PermissionService.HasPermission(p => p.CanAccessSettingsTelegram)
+           || PermissionService.HasPermission(p => p.CanManageCompanyProfile);
+
+    private bool HasPermission(Func<UserPermissionsDto, bool> check)
+    {
+        if (!PermissionService.IsInitialized)
+            return false;
+        return PermissionService.HasPermission(check);
+    }
+
+    private bool IsMenuItemAllowed(string menuId) => menuId switch
+    {
+        "home" => true,
+        "products" => HasPermission(p => p.CanViewProducts),
+        "categories" => HasPermission(p => p.CanViewCategories),
+        "warehouses" => HasPermission(p => p.CanViewWarehouses),
+        "stock-movements" => HasPermission(p => p.CanViewStockMovements),
+        "stock-report" => HasPermission(p => p.CanViewReports),
+        "advanced-reports" => HasPermission(p => p.CanViewAdvancedReports),
+        "customers" => HasPermission(p => p.CanViewCustomers),
+        "sales-orders" => HasPermission(p => p.CanViewSalesOrders),
+        "quick-sale" => HasPermission(p => p.CanUseQuickSale),
+        "invoices" => HasPermission(p => p.CanViewInvoices),
+        _ => true
+    };
+
+    private bool HasVisibleChildren(string? sectionTitle)
+    {
+        if (navItems == null || sectionTitle == null) return false;
+        return navItems.Any(x => !x.IsSectionHeader && x.SectionTitle == sectionTitle && x.IsVisible && IsMenuItemAllowed(x.Id));
+    }
+
+    private string GetSectionTitle(string? sectionTitle) => sectionTitle switch
+    {
+        "Envanter" => "Ürün ve Stok",
+        "Satis" => "Satış ve Faturalama",
+        "Islemler" => string.Empty,
+        "Operasyonlar" => string.Empty,
+        "Raporlar" => "Raporlar",
+        _ => sectionTitle ?? string.Empty
+    };
+
+    private RenderFragment RenderNavIcon(string iconType) => builder =>
+    {
+        var type = iconType switch
+        {
+            "Home" => typeof(HomeIcon),
+            "Package" => typeof(PackageIcon),
+            "Tag" => typeof(TagIcon),
+            "Warehouse" => typeof(WarehouseIcon),
+            "TruckIn" => typeof(TruckInIcon),
+            "ChartBar" => typeof(ChartBarIcon),
+            "ChartLine" => typeof(ChartLineIcon),
+            "Users" => typeof(UserIcon),
+            "ShoppingCart" => typeof(PackageIcon),
+            "Zap" => typeof(HomeIcon),
+            "FileText" => typeof(TagIcon),
+            _ => typeof(HomeIcon)
+        };
+        builder.OpenComponent(0, type);
+        builder.AddAttribute(1, "Size", 20);
+        builder.CloseComponent();
+    };
+
+    private string GetNavText(string id) => id switch
+    {
+        "home" => L.T("nav.home"),
+        "products" => L.T("nav.products"),
+        "categories" => L.T("nav.categories"),
+        "warehouses" => L.T("nav.warehouses"),
+        "stock-movements" => L.T("nav.stockMovements"),
+        "stock-report" => L.T("nav.stockReport"),
+        "advanced-reports" => L.T("nav.advancedReports"),
+        "customers" => L.T("nav.customers"),
+        "sales-orders" => L.T("nav.salesOrders"),
+        "quick-sale" => L.T("nav.quickSale"),
+        "invoices" => L.T("nav.invoices"),
+        _ => ""
+    };
+
+    private async Task CloseMenu()
+    {
+        if (JSRuntime is null) return;
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("glasstockSidebar.close");
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException) { /* circuit gone — nothing to close */ }
+        catch (TaskCanceledException) { /* navigation aborted */ }
+    }
+
+    private async Task HandleLogout()
+    {
+        await AuthService.LogoutAsync();
+        Navigation.NavigateTo("/login", forceLoad: true);
+    }
+
+    private string GetUserInitials(string? name)
+    {
+        if (string.IsNullOrEmpty(name))
+            return "??";
+
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2)
+            return $"{parts[0][0]}{parts[1][0]}".ToUpper();
+        if (parts.Length == 1 && parts[0].Length >= 2)
+            return $"{parts[0][0]}{parts[0][1]}".ToUpper();
+        if (parts.Length == 1)
+            return parts[0][0].ToString().ToUpper();
+
+        return "??";
+    }
+
+    private static string GetUserRoleLabel(System.Security.Claims.ClaimsPrincipal user)
+    {
+        if (user.IsInRole("SeniorSales")) return "KIDEMLİ SATIŞ";
+        if (user.IsInRole("Sales")) return "SATIŞ";
+        if (user.IsInRole("SeniorWarehouse")) return "KIDEMLİ DEPO";
+        if (user.IsInRole("Warehouse")) return "DEPO";
+        return "USER";
+    }
+
+    public void Dispose()
+    {
+        L.OnLanguageChanged -= StateHasChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+        PermissionService.PermissionsChanged -= OnPermissionsChanged;
+    }
+}

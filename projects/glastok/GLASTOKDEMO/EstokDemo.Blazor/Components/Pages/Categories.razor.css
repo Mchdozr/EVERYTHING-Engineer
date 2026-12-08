@@ -1,0 +1,92 @@
+/* =====================================================
+   Categories page — scoped styles
+   Tokens only: glasstock-design-system.css is the source of truth.
+   Most styling comes from PageShell, ResponsiveTable, Pagination,
+   EmptyState, AlertBox, Button, ConfirmDialog and the global
+   gs-search-bar / gs-badge utility classes.
+   ===================================================== */
+
+::deep .categories-page__alert {
+    margin-bottom: var(--gs-space-4);
+}
+
+/* Filter bar (search input + result count) */
+::deep .categories-page__filterbar {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-3);
+    margin-bottom: var(--gs-space-4);
+    flex-wrap: wrap;
+}
+
+::deep .categories-page__filterbar .gs-search-bar__wrapper {
+    flex: 1 1 280px;
+    max-width: 480px;
+}
+
+/* Description cell — let it wrap naturally but cap line count */
+::deep .categories-page__desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    line-clamp: 2;
+    overflow: hidden;
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-sm);
+}
+
+/* Action buttons (desktop, inside table cells) */
+::deep .categories-page__actions {
+    display: inline-flex;
+    gap: var(--gs-space-2);
+    justify-content: flex-end;
+}
+
+/* Mobile card content */
+::deep .categories-page__mc {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-2);
+    padding: var(--gs-space-3);
+}
+
+::deep .categories-page__mc-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gs-space-2);
+}
+
+::deep .categories-page__mc-name {
+    font-size: var(--gs-text-base);
+    font-weight: 600;
+    color: var(--gs-text);
+}
+
+::deep .categories-page__mc-desc {
+    margin: 0;
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-sm);
+    line-height: 1.4;
+}
+
+::deep .categories-page__mc-actions {
+    display: flex;
+    gap: var(--gs-space-2);
+    margin-top: var(--gs-space-2);
+}
+
+::deep .categories-page__mc-actions .gs-btn {
+    flex: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    ::deep .categories-page__mc-delete:hover {
+        color: var(--gs-danger);
+        border-color: var(--gs-danger);
+    }
+}
+
+::deep .categories-page__pagination {
+    margin-top: var(--gs-space-4);
+}

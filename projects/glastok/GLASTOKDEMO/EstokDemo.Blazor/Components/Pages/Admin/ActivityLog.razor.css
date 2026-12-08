@@ -1,0 +1,156 @@
+/* =============================================================
+   ActivityLog.razor — scoped styles for the canonical-pattern
+   migration (Phase 1+2+3). Uses design tokens only.
+   ============================================================= */
+
+.activitylog-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gs-space-3);
+    align-items: flex-end;
+    margin-bottom: var(--gs-space-4);
+    padding: var(--gs-space-3);
+    background: var(--gs-surface, var(--gs-bg));
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md, 8px);
+}
+
+.activitylog-filter {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    min-width: 160px;
+    flex: 1 1 160px;
+}
+
+.activitylog-filter--actions {
+    flex: 0 0 auto;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.activitylog-filter__label {
+    font-family: var(--gs-font-display, "Space Grotesk", sans-serif);
+    font-size: var(--gs-text-xs, 11px);
+    font-weight: 600;
+    color: var(--gs-text-muted);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.activitylog-cell-date {
+    font-family: var(--gs-font-mono, "IBM Plex Mono", monospace);
+    font-size: var(--gs-text-sm, 12px);
+    white-space: nowrap;
+    color: var(--gs-text);
+}
+
+.activitylog-user {
+    font-weight: 600;
+    color: var(--gs-text);
+}
+
+.activitylog-entity {
+    color: var(--gs-text);
+    font-weight: 500;
+}
+
+.activitylog-entity__id {
+    font-size: var(--gs-text-xs, 11px);
+    color: var(--gs-text-muted);
+    margin-left: var(--gs-space-1);
+}
+
+.activitylog-details {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    min-width: 0;
+}
+
+.activitylog-details__line {
+    display: block;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.activitylog-details__extra {
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-sm, 12px);
+}
+
+.activitylog-details__reason {
+    color: var(--gs-warning, #d97706);
+    font-style: italic;
+    font-size: var(--gs-text-xs, 11px);
+}
+
+.activitylog-mc {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-2);
+    padding: var(--gs-space-2) 0;
+}
+
+.activitylog-mc__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--gs-space-2);
+    flex-wrap: wrap;
+}
+
+.activitylog-mc__time {
+    font-family: var(--gs-font-mono, "IBM Plex Mono", monospace);
+    font-size: var(--gs-text-xs, 11px);
+    color: var(--gs-text-muted);
+}
+
+.activitylog-mc__row {
+    display: flex;
+    gap: var(--gs-space-2);
+    align-items: baseline;
+    flex-wrap: wrap;
+    font-size: var(--gs-text-sm, 13px);
+    color: var(--gs-text);
+}
+
+.activitylog-mc__row--block {
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    align-items: stretch;
+}
+
+.activitylog-mc__row--block span:not(.activitylog-mc__label) {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+}
+
+.activitylog-mc__label {
+    color: var(--gs-text-muted);
+    font-weight: 600;
+    flex-shrink: 0;
+}
+
+@media (max-width: 480px) {
+    .activitylog-filters {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--gs-space-2);
+        padding: var(--gs-space-2);
+    }
+
+    .activitylog-filter {
+        width: 100%;
+        flex: 1 1 auto;
+    }
+
+    .activitylog-filter--actions {
+        flex-direction: column;
+    }
+
+    .activitylog-filter--actions ::deep .gs-btn {
+        width: 100%;
+    }
+}

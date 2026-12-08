@@ -1,0 +1,74 @@
+@* Industrial data table with minimal styling *@
+@typeparam TItem
+@inject LocalizationService L
+
+<div class="gs-table-container @(Responsive ? "gs-table-container--responsive" : "")">
+    <table class="gs-table @(Striped ? "gs-table--striped" : "") @(Compact ? "gs-table--compact" : "")">
+        @if (HeaderContent != null)
+        {
+            <thead class="gs-table__head">
+                <tr>
+                    @HeaderContent
+                </tr>
+            </thead>
+        }
+        <tbody class="gs-table__body">
+            @if (Items != null && Items.Any() && HasValidRowTemplate)
+            {
+                foreach (var item in Items)
+                {
+                    <tr class="gs-table__row @(OnRowClick.HasDelegate ? "gs-table__row--clickable" : "")"
+                        @onclick="() => HandleRowClick(item)">
+                        @RowTemplate!(item)
+                    </tr>
+                }
+            }
+            else if (EmptyContent != null)
+            {
+                <tr>
+                    <td colspan="100" class="gs-table__empty">
+                        @EmptyContent
+                    </td>
+                </tr>
+            }
+            else
+            {
+                <tr>
+                    <td colspan="100" class="gs-table__empty">
+                        <span class="gs-text-muted">@L.T("common.noData")</span>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@code {
+    [Parameter] public IEnumerable<TItem>? Items { get; set; }
+    [Parameter] public RenderFragment? HeaderContent { get; set; }
+    [Parameter] public RenderFragment<TItem>? RowTemplate { get; set; }
+    [Parameter] public RenderFragment? EmptyContent { get; set; }
+    [Parameter] public EventCallback<TItem> OnRowClick { get; set; }
+    [Parameter] public bool Striped { get; set; } = false;
+    [Parameter] public bool Compact { get; set; } = false;
+    [Parameter] public bool Responsive { get; set; } = true;
+
+    private bool HasValidRowTemplate => RowTemplate != null;
+
+    protected override void OnParametersSet()
+    {
+        base.OnParametersSet();
+        if (Items != null && Items.Any() && RowTemplate == null)
+        {
+            throw new InvalidOperationException("RowTemplate is required when Items are provided.");
+        }
+    }
+
+    private async Task HandleRowClick(TItem item)
+    {
+        if (OnRowClick.HasDelegate)
+        {
+            await OnRowClick.InvokeAsync(item);
+        }
+    }
+}

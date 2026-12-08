@@ -1,0 +1,10 @@
+**/.git
+**/bin
+**/obj
+**/.vs
+**/data
+**/*.db
+**/*.user
+**/SECRETS.txt
+**/agent-tools
+**/.cursor

@@ -1,0 +1,335 @@
+.warehouse-movement-chart {
+    display: grid;
+    gap: var(--gs-space-5);
+}
+
+.warehouse-movement-chart__summary {
+    display: grid;
+    grid-template-columns: minmax(120px, 1.15fr) repeat(2, minmax(110px, .8fr)) minmax(180px, 1fr);
+    gap: var(--gs-space-3);
+    align-items: stretch;
+}
+
+.warehouse-movement-chart__metric {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    padding: 14px 16px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--gs-surface) 84%, var(--gs-bg));
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    transition:
+        border-color 160ms ease,
+        box-shadow 160ms ease,
+        transform 160ms ease,
+        background-color 160ms ease;
+}
+
+.warehouse-movement-chart__metric:first-child {
+    background:
+        linear-gradient(135deg, color-mix(in srgb, var(--gs-primary) 16%, var(--gs-surface)), var(--gs-surface));
+    border-color: color-mix(in srgb, var(--gs-primary) 42%, var(--gs-border));
+}
+
+.warehouse-movement-chart__metric--active {
+    border-color: var(--gs-primary);
+    box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--gs-primary) 20%, transparent),
+        0 10px 24px color-mix(in srgb, var(--gs-primary) 12%, transparent);
+    transform: translateY(-2px);
+}
+
+.warehouse-movement-chart__metric--inbound.warehouse-movement-chart__metric--active {
+    border-color: var(--gs-success, #22c55e);
+    box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--gs-success, #22c55e) 18%, transparent),
+        0 10px 24px color-mix(in srgb, var(--gs-success, #22c55e) 12%, transparent);
+}
+
+.warehouse-movement-chart__metric--outbound.warehouse-movement-chart__metric--active {
+    border-color: var(--gs-danger, #ef4444);
+    box-shadow:
+        0 0 0 2px color-mix(in srgb, var(--gs-danger, #ef4444) 18%, transparent),
+        0 10px 24px color-mix(in srgb, var(--gs-danger, #ef4444) 12%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .warehouse-movement-chart__metric:hover {
+        border-color: color-mix(in srgb, var(--gs-primary) 62%, var(--gs-border));
+        transform: translateY(-2px);
+    }
+}
+
+.warehouse-movement-chart__metric:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+.warehouse-movement-chart__metric-mark {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 4px;
+}
+
+.warehouse-movement-chart__metric--inbound .warehouse-movement-chart__metric-mark {
+    background: var(--gs-success, #22c55e);
+}
+
+.warehouse-movement-chart__metric--outbound .warehouse-movement-chart__metric-mark {
+    background: var(--gs-danger, #ef4444);
+}
+
+.warehouse-movement-chart__metric-label {
+    overflow: hidden;
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-xs);
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-overflow: ellipsis;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.warehouse-movement-chart__metric-value {
+    color: var(--gs-text);
+    font-family: var(--gs-font-heading, "Space Grotesk", sans-serif);
+    font-size: clamp(1.3rem, 2.2vw, 1.8rem);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.1;
+}
+
+.warehouse-movement-chart__legend {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--gs-space-4);
+    padding-inline: var(--gs-space-2);
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-sm);
+    font-weight: 600;
+}
+
+.warehouse-movement-chart__legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: opacity 160ms ease;
+}
+
+.warehouse-movement-chart__legend-item--muted {
+    opacity: .28;
+}
+
+.warehouse-movement-chart__legend-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 3px;
+}
+
+.warehouse-movement-chart__legend-dot--inbound {
+    background: var(--gs-success, #22c55e);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gs-success, #22c55e) 14%, transparent);
+}
+
+.warehouse-movement-chart__legend-dot--outbound {
+    background: var(--gs-danger, #ef4444);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--gs-danger, #ef4444) 14%, transparent);
+}
+
+.warehouse-movement-chart__list {
+    display: grid;
+    gap: 6px;
+}
+
+.warehouse-movement-chart__row {
+    display: grid;
+    grid-template-columns: 36px minmax(150px, 1.15fr) minmax(180px, 2.5fr) minmax(58px, auto);
+    gap: var(--gs-space-3);
+    align-items: center;
+    width: 100%;
+    min-height: 58px;
+    padding: 10px 12px;
+    color: var(--gs-text);
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--gs-radius-md);
+    cursor: pointer;
+    transition:
+        background-color 160ms ease,
+        border-color 160ms ease,
+        transform 160ms ease;
+}
+
+.warehouse-movement-chart__row:disabled {
+    cursor: default;
+    opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .warehouse-movement-chart__row:not(:disabled):hover {
+        background: color-mix(in srgb, var(--gs-primary) 7%, var(--gs-surface));
+        border-color: color-mix(in srgb, var(--gs-primary) 34%, var(--gs-border));
+        transform: translateX(3px);
+    }
+}
+
+.warehouse-movement-chart__row:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+.warehouse-movement-chart__rank {
+    color: var(--gs-text-muted);
+    font-family: var(--gs-font-mono, "IBM Plex Mono", monospace);
+    font-size: var(--gs-text-xs);
+    font-weight: 700;
+}
+
+.warehouse-movement-chart__identity {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+.warehouse-movement-chart__name {
+    overflow: hidden;
+    font-size: var(--gs-text-sm);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.warehouse-movement-chart__detail {
+    display: flex;
+    gap: 5px;
+    color: var(--gs-text-muted);
+    font-family: var(--gs-font-mono, "IBM Plex Mono", monospace);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+}
+
+.warehouse-movement-chart__detail-in {
+    color: var(--gs-success, #22c55e);
+}
+
+.warehouse-movement-chart__detail-out {
+    color: var(--gs-danger, #ef4444);
+}
+
+.warehouse-movement-chart__track {
+    position: relative;
+    display: block;
+    height: 14px;
+    overflow: hidden;
+    background:
+        repeating-linear-gradient(
+            90deg,
+            transparent 0,
+            transparent calc(25% - 1px),
+            color-mix(in srgb, var(--gs-border) 75%, transparent) calc(25% - 1px),
+            color-mix(in srgb, var(--gs-border) 75%, transparent) 25%
+        ),
+        color-mix(in srgb, var(--gs-border) 28%, transparent);
+    border-radius: 999px;
+}
+
+.warehouse-movement-chart__fill {
+    display: flex;
+    height: 100%;
+    min-width: 4px;
+    overflow: hidden;
+    border-radius: inherit;
+    box-shadow: 0 4px 12px color-mix(in srgb, var(--gs-text) 10%, transparent);
+    animation: warehouse-chart-grow 550ms cubic-bezier(.22, 1, .36, 1) both;
+    transform-origin: left;
+}
+
+.warehouse-movement-chart__bar {
+    display: block;
+    min-width: 2px;
+    height: 100%;
+}
+
+.warehouse-movement-chart__bar--inbound {
+    background: linear-gradient(90deg, #16a34a, #4ade80);
+}
+
+.warehouse-movement-chart__bar--outbound {
+    background: linear-gradient(90deg, #fb7185, #ef4444);
+}
+
+.warehouse-movement-chart__total {
+    min-width: 58px;
+    color: var(--gs-text);
+    font-family: var(--gs-font-mono, "IBM Plex Mono", monospace);
+    font-size: var(--gs-text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+@keyframes warehouse-chart-grow {
+    from { transform: scaleX(0); opacity: .35; }
+    to { transform: scaleX(1); opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .warehouse-movement-chart__fill {
+        animation: none;
+    }
+
+    .warehouse-movement-chart__row {
+        transition: none;
+    }
+
+    .warehouse-movement-chart__metric {
+        transition: none;
+    }
+}
+
+@media (max-width: 767px) {
+    .warehouse-movement-chart__summary {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .warehouse-movement-chart__legend {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+        padding: 2px 4px 0;
+    }
+
+    .warehouse-movement-chart__row {
+        grid-template-columns: 28px minmax(0, 1fr) auto;
+        min-height: 68px;
+        gap: var(--gs-space-2);
+        padding-inline: 8px;
+    }
+
+    .warehouse-movement-chart__track {
+        grid-column: 2 / -1;
+        height: 11px;
+        margin-top: -5px;
+    }
+
+    .warehouse-movement-chart__total {
+        grid-column: 3;
+        grid-row: 1;
+    }
+}
+
+@media (max-width: 480px) {
+    .warehouse-movement-chart__summary {
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .warehouse-movement-chart__metric:first-child {
+        grid-column: 1 / -1;
+    }
+}

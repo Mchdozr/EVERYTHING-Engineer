@@ -1,0 +1,80 @@
+@page "/settings"
+@inject IOptionsMonitor<JobBotOptions> OptionsMonitor
+@inject IConfiguration Configuration
+@inject ISnackbar Snackbar
+
+<PageTitle>Ayarlar</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Ayarlar</MudText>
+
+<MudPaper Class="pa-4" Elevation="2">
+    <MudForm>
+        <MudTextField @bind-Value="_model.CvPath" Label="CV Dosya Yolu" Variant="Variant.Outlined" Class="mb-3" />
+        <MudTextField @bind-Value="_model.Location" Label="Konum" Variant="Variant.Outlined" Class="mb-3" />
+        <MudTextField @bind-Value="_model.EnglishProficiency" Label="İngilizce Seviyesi" Variant="Variant.Outlined" Class="mb-3" />
+        <MudNumericField @bind-Value="_model.Gpa" Label="GPA (4 üzerinden)" Variant="Variant.Outlined" Class="mb-3" />
+        <MudNumericField @bind-Value="_model.YearsOfExperience" Label="Deneyim Yılı" Variant="Variant.Outlined" Class="mb-3" />
+        <MudNumericField @bind-Value="_model.ExpectedMonthlyNetSalary" Label="Beklenen Net Aylık Maaş (TL)" Variant="Variant.Outlined" Class="mb-3" />
+        <MudNumericField @bind-Value="_model.MaxApplicationsPerDay" Label="Günlük Max Başvuru" Variant="Variant.Outlined" Class="mb-3" />
+        <MudNumericField @bind-Value="_model.MinMatchScore" Label="Min Eşleşme Skoru (0-1)" Variant="Variant.Outlined" Class="mb-3" />
+        <MudTextField @bind-Value="_model.RunTimeUtc" Label="Günlük Çalışma Saati (UTC)" Variant="Variant.Outlined" Class="mb-3" />
+        <MudSwitch @bind-Value="_model.DryRun" Label="Dry Run (simülasyon)" Color="Color.Warning" Class="mb-3" />
+        <MudSwitch @bind-Value="_model.EasyApplyOnly" Label="Sadece Easy Apply" Color="Color.Primary" Class="mb-3" />
+
+        <MudTextField @bind-Value="_keywordsText" Label="Arama Kelimeleri (satır başına bir)" Lines="6" Variant="Variant.Outlined" Class="mb-3" />
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Kaydet</MudButton>
+    </MudForm>
+</MudPaper>
+
+<MudAlert Severity="Severity.Warning" Class="mt-4">
+    Ayarlar appsettings.json dosyasına yazılır. Worker servisi yeniden başlatılmalıdır.
+</MudAlert>
+
+@code {
+    private JobBotOptions _model = new();
+    private string _keywordsText = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        _model = OptionsMonitor.CurrentValue;
+        _keywordsText = string.Join(Environment.NewLine, _model.SearchKeywords);
+    }
+
+    private async Task SaveAsync()
+    {
+        _model.SearchKeywords = _keywordsText
+            .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ToList();
+
+        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        if (!File.Exists(path))
+        {
+            path = Path.Combine(Directory.GetCurrentDirectory(), "appsettings.json");
+        }
+
+        var json = await File.ReadAllTextAsync(path);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        using var stream = new MemoryStream();
+        using (var writer = new System.Text.Json.Utf8JsonWriter(stream, new System.Text.Json.JsonWriterOptions { Indented = true }))
+        {
+            writer.WriteStartObject();
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (prop.NameEquals("JobBot"))
+                {
+                    writer.WritePropertyName("JobBot");
+                    System.Text.Json.JsonSerializer.Serialize(writer, _model);
+                }
+                else
+                {
+                    prop.WriteTo(writer);
+                }
+            }
+            writer.WriteEndObject();
+        }
+
+        await File.WriteAllBytesAsync(path, stream.ToArray());
+        Snackbar.Add("Ayarlar kaydedildi", Severity.Success);
+    }
+}

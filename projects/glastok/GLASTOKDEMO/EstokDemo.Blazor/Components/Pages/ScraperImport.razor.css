@@ -1,0 +1,102 @@
+/* =============================================================
+   ScraperImport.razor — scoped styles for the canonical-pattern
+   migration (Phase 3-A). Tokens only — no raw colours / sizes.
+   ============================================================= */
+
+.scraperimport__form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: var(--gs-space-4);
+}
+
+.scraperimport__alert {
+    margin-top: var(--gs-space-3);
+}
+
+.scraperimport__source-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--gs-space-2);
+    margin-top: var(--gs-space-4);
+    flex-wrap: wrap;
+}
+
+.scraperimport__progress {
+    margin-top: var(--gs-space-3);
+}
+
+.scraperimport__import-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--gs-space-2);
+    margin-top: var(--gs-space-4);
+    flex-wrap: wrap;
+}
+
+.scraperimport__name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.35;
+}
+
+.scraperimport__failures-title {
+    margin: var(--gs-space-4) 0 var(--gs-space-2) 0;
+    font-size: var(--gs-text-sm);
+    font-weight: 700;
+    color: var(--gs-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+}
+
+.scraperimport__error-text {
+    color: var(--gs-danger);
+    font-size: var(--gs-text-sm);
+}
+
+/* ---- Mobile card layout (used inside ResponsiveTable) ---- */
+
+.scraperimport__mobile-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-2);
+}
+
+.scraperimport__mobile-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.scraperimport__mobile-name {
+    font-weight: 600;
+    color: var(--gs-text-primary);
+    line-height: 1.4;
+}
+
+.scraperimport__mobile-meta {
+    display: grid;
+    grid-template-columns: auto 1fr auto 1fr;
+    gap: var(--gs-space-1) var(--gs-space-2);
+    font-size: var(--gs-text-sm);
+}
+
+.scraperimport__mobile-error {
+    color: var(--gs-danger);
+    font-size: var(--gs-text-sm);
+    background: var(--gs-danger-bg);
+    padding: var(--gs-space-2);
+    border-radius: var(--gs-radius-sm);
+}
+
+/* Stack source actions full-width on small screens for thumb reach */
+@media (max-width: 640px) {
+    .scraperimport__source-actions,
+    .scraperimport__import-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+    }
+}

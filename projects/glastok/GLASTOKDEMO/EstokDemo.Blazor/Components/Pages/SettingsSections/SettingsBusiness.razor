@@ -1,0 +1,289 @@
+@*
+    SettingsBusiness — /settings/business (ÜRN-04, yalnızca yönetici).
+    Önceden kodda sabit olan işletme ayarları: belge numarası biçimi, KDV oranları, para birimi,
+    saat dilimi ve ölçü birimleri (FON-18). Sunucu da yalnızca Admin rolüne izin verir.
+*@
+@using System.Globalization
+@using EstokDemo.Application.Validators
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject BusinessSettingsLoader BusinessSettings
+@inject ToastService Toasts
+
+@if (!PermissionService.IsAdmin)
+{
+    <EmptyState Title="@L.T("settings.permission.denied")" IconName="AlertCircleIcon" />
+}
+else if (_model is null)
+{
+    <div class="settings-section-stack">
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="4" Columns="2" />
+        </DashboardCard>
+    </div>
+}
+else
+{
+    <div class="settings-section-stack">
+        <DashboardCard Title="@L.T("business.numbers.title")">
+            <div class="settings-grid">
+                <FormField Label="@L.T("business.numbers.invoicePrefix")" HelpText="@L.T("business.numbers.prefixHelp")">
+                    <input class="gs-input" maxlength="8" @bind="_model.InvoicePrefix" @bind:event="oninput" />
+                </FormField>
+                <FormField Label="@L.T("business.numbers.orderPrefix")" HelpText="@L.T("business.numbers.prefixHelp")">
+                    <input class="gs-input" maxlength="8" @bind="_model.OrderPrefix" @bind:event="oninput" />
+                </FormField>
+                <FormField Label="@L.T("business.numbers.digits")">
+                    <select class="gs-select" @bind="_model.NumberDigits">
+                        @for (var digits = 3; digits <= 9; digits++)
+                        {
+                            <option value="@digits">@digits</option>
+                        }
+                    </select>
+                </FormField>
+                <FormField Label="@L.T("business.numbers.year")">
+                    <label class="settings-checkbox">
+                        <input type="checkbox" @bind="_model.NumberIncludesYear" />
+                        <span>@L.T("business.numbers.yearHelp")</span>
+                    </label>
+                </FormField>
+            </div>
+            <p class="gs-text-muted business-settings__example">
+                @L.T("business.numbers.example"): <strong>@Example(_model.InvoicePrefix)</strong> · <strong>@Example(_model.OrderPrefix)</strong>
+            </p>
+        </DashboardCard>
+
+        <DashboardCard Title="@L.T("business.vat.title")">
+            <div class="settings-grid">
+                <FormField Label="@L.T("business.vat.rates")" HelpText="@L.T("business.vat.ratesHelp")">
+                    <input class="gs-input" @bind="_vatText" @bind:event="oninput" />
+                </FormField>
+                <FormField Label="@L.T("business.vat.default")">
+                    <select class="gs-select" @bind="_model.DefaultVatRate" @bind:culture="CultureInfo.InvariantCulture">
+                        @foreach (var rate in ParsedVatRates)
+                        {
+                            <option value="@rate.ToString(CultureInfo.InvariantCulture)">%@rate.ToString("0.##", CultureInfo.InvariantCulture)</option>
+                        }
+                    </select>
+                </FormField>
+            </div>
+        </DashboardCard>
+
+        <DashboardCard Title="@L.T("business.regional.title")">
+            <div class="settings-grid">
+                <FormField Label="@L.T("business.regional.currencyCode")">
+                    <input class="gs-input" maxlength="3" @bind="_model.CurrencyCode" />
+                </FormField>
+                <FormField Label="@L.T("business.regional.currencySymbol")" HelpText="@L.T("business.regional.currencyHelp")">
+                    <input class="gs-input" maxlength="5" @bind="_model.CurrencySymbol" />
+                </FormField>
+                <FormField Label="@L.T("business.regional.timeZone")" HelpText="@L.T("business.regional.timeZoneHelp")">
+                    <select class="gs-select" @bind="_model.UtcOffsetMinutes">
+                        @foreach (var offset in Offsets)
+                        {
+                            <option value="@offset">@OffsetLabel(offset)</option>
+                        }
+                    </select>
+                </FormField>
+            </div>
+        </DashboardCard>
+
+        <div class="settings-actions">
+            <Button Variant="primary" OnClick="SaveSettingsAsync" Loading="_saving">@L.T("common.save")</Button>
+        </div>
+
+        <DashboardCard Title="@L.T("business.units.title")">
+            <p class="gs-text-muted">@L.T("business.units.help")</p>
+            <div class="business-settings__table">
+                <table class="gs-table">
+                    <thead>
+                        <tr>
+                            <th>@L.T("business.units.code")</th>
+                            <th>@L.T("business.units.name")</th>
+                            <th>@L.T("business.units.symbol")</th>
+                            <th>@L.T("business.units.decimals")</th>
+                            <th>@L.T("business.units.status")</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var unit in _units)
+                        {
+                            <tr>
+                                <td class="gs-mono">@unit.Code</td>
+                                <td>@unit.Name</td>
+                                <td>@unit.Symbol</td>
+                                <td>@unit.DecimalPlaces</td>
+                                <td>
+                                    <Badge Text="@(unit.IsActive ? L.T("business.units.active") : L.T("business.units.inactive"))"
+                                           Variant="@(unit.IsActive ? "success" : "light")" Size="sm" />
+                                </td>
+                                <td>
+                                    <Button Variant="outline" Size="sm" OnClick="@(() => EditUnit(unit))">@L.T("common.edit")</Button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <h3 class="business-settings__subtitle">@(_editingUnitId is null ? L.T("business.units.add") : L.T("business.units.edit"))</h3>
+            <div class="settings-grid">
+                <FormField Label="@L.T("business.units.code")">
+                    <input class="gs-input" maxlength="20" @bind="_unit.Code" />
+                </FormField>
+                <FormField Label="@L.T("business.units.name")">
+                    <input class="gs-input" maxlength="50" @bind="_unit.Name" />
+                </FormField>
+                <FormField Label="@L.T("business.units.symbol")">
+                    <input class="gs-input" maxlength="20" @bind="_unit.Symbol" />
+                </FormField>
+                <FormField Label="@L.T("business.units.decimals")" HelpText="@L.T("business.units.decimalsHelp")">
+                    <select class="gs-select" @bind="_unit.DecimalPlaces">
+                        @for (var d = 0; d <= Quantities.MaxDecimals; d++)
+                        {
+                            <option value="@d">@d</option>
+                        }
+                    </select>
+                </FormField>
+                <FormField Label="@L.T("business.units.status")">
+                    <label class="settings-checkbox">
+                        <input type="checkbox" @bind="_unit.IsActive" />
+                        <span>@L.T("business.units.active")</span>
+                    </label>
+                </FormField>
+            </div>
+            <div class="settings-actions">
+                @if (_editingUnitId is not null)
+                {
+                    <Button Variant="outline" OnClick="ResetUnitForm">@L.T("common.cancel")</Button>
+                }
+                <Button Variant="primary" OnClick="SaveUnitAsync" Loading="_savingUnit">@L.T("business.units.save")</Button>
+            </div>
+        </DashboardCard>
+    </div>
+}
+
+@code {
+    private BusinessSettingsDto? _model;
+    private string _vatText = string.Empty;
+    private List<UnitOfMeasureDto> _units = new();
+    private SaveUnitOfMeasureDto _unit = new();
+    private int? _editingUnitId;
+    private bool _saving;
+    private bool _savingUnit;
+
+    // -12:00 … +14:00, 30 dakika adımlarla (yarım saatli bölgeler dahil).
+    private static readonly int[] Offsets = Enumerable.Range(-24, 53).Select(step => step * 30).ToArray();
+
+    private static string OffsetLabel(int minutes) =>
+        minutes == TurkeyTime.DefaultUtcOffsetMinutes ? $"{TurkeyTime.FormatOffset(minutes)} (Türkiye)" : TurkeyTime.FormatOffset(minutes);
+
+    private IReadOnlyList<decimal> ParsedVatRates => ParseVat(_vatText);
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!PermissionService.IsAdmin)
+            return;
+        try
+        {
+            _model = await ApiService.GetBusinessSettingsAsync();
+            _vatText = FormatVat(_model.VatRates);
+            await LoadUnitsAsync();
+        }
+        catch (Exception ex)
+        {
+            _model = new BusinessSettingsDto();
+            _vatText = FormatVat(_model.VatRates);
+            Toasts.Error(UiErrors.Format(ex, L, "settings.business.load", L.T("business.error.load")));
+        }
+    }
+
+    private async Task LoadUnitsAsync() => _units = await ApiService.GetUnitsAsync(includeInactive: true);
+
+    private string Example(string? prefix)
+    {
+        if (_model is null || string.IsNullOrWhiteSpace(prefix))
+            return "—";
+        var year = TurkeyTime.TodayForReports.Year;
+        var sequence = 1.ToString("D" + Math.Clamp(_model.NumberDigits, 3, 9), CultureInfo.InvariantCulture);
+        return _model.NumberIncludesYear ? $"{prefix.ToUpperInvariant()}-{year}-{sequence}" : $"{prefix.ToUpperInvariant()}-{sequence}";
+    }
+
+    // "0; 1; 10; 20" — noktalı virgül veya boşlukla ayrılır; ondalıkta virgül veya nokta kabul edilir.
+    private static IReadOnlyList<decimal> ParseVat(string text) =>
+        text.Split([';', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => decimal.TryParse(part.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var rate) ? rate : (decimal?)null)
+            .Where(rate => rate.HasValue)
+            .Select(rate => rate!.Value)
+            .Distinct()
+            .Order()
+            .ToList();
+
+    private static string FormatVat(IEnumerable<decimal> rates) =>
+        string.Join("; ", rates.Select(rate => rate.ToString("0.##", CultureInfo.InvariantCulture)));
+
+    private async Task SaveSettingsAsync()
+    {
+        if (_model is null)
+            return;
+        _saving = true;
+        try
+        {
+            _model.VatRates = ParsedVatRates.ToList();
+            var saved = await ApiService.UpdateBusinessSettingsAsync(_model);
+            BusinessSettings.MarkApplied(saved);
+            _model = saved;
+            _vatText = FormatVat(saved.VatRates);
+            Toasts.Success(L.T("business.success.saved"));
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.business.save", L.T("business.error.save")));
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void EditUnit(UnitOfMeasureDto unit)
+    {
+        _editingUnitId = unit.Id;
+        _unit = new SaveUnitOfMeasureDto
+        {
+            Code = unit.Code,
+            Name = unit.Name,
+            Symbol = unit.Symbol,
+            DecimalPlaces = unit.DecimalPlaces,
+            IsActive = unit.IsActive
+        };
+    }
+
+    private void ResetUnitForm()
+    {
+        _editingUnitId = null;
+        _unit = new SaveUnitOfMeasureDto();
+    }
+
+    private async Task SaveUnitAsync()
+    {
+        _savingUnit = true;
+        try
+        {
+            await ApiService.SaveUnitAsync(_editingUnitId, _unit);
+            Toasts.Success(L.T("business.units.saved"));
+            ResetUnitForm();
+            await LoadUnitsAsync();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.business.unit", L.T("business.error.unit")));
+        }
+        finally
+        {
+            _savingUnit = false;
+        }
+    }
+}

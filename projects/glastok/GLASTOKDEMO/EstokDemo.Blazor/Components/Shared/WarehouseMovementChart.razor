@@ -1,0 +1,151 @@
+<section class="warehouse-movement-chart" aria-label="@AriaLabel">
+    <div class="warehouse-movement-chart__summary">
+        <button type="button"
+                class="@GetMetricClass(ChartSeries.Total)"
+                aria-pressed="@(activeSeries == ChartSeries.Total)"
+                @onclick="() => SelectSeries(ChartSeries.Total)">
+            <span class="warehouse-movement-chart__metric-label">@TotalLabel</span>
+            <strong class="warehouse-movement-chart__metric-value">@TotalValue.ToString("N0")</strong>
+        </button>
+        <button type="button"
+                class="@GetMetricClass(ChartSeries.Inbound)"
+                aria-pressed="@(activeSeries == ChartSeries.Inbound)"
+                @onclick="() => SelectSeries(ChartSeries.Inbound)">
+            <span class="warehouse-movement-chart__metric-mark" aria-hidden="true"></span>
+            <span class="warehouse-movement-chart__metric-label">@InboundLabel</span>
+            <strong class="warehouse-movement-chart__metric-value">@TotalInbound.ToString("N0")</strong>
+        </button>
+        <button type="button"
+                class="@GetMetricClass(ChartSeries.Outbound)"
+                aria-pressed="@(activeSeries == ChartSeries.Outbound)"
+                @onclick="() => SelectSeries(ChartSeries.Outbound)">
+            <span class="warehouse-movement-chart__metric-mark" aria-hidden="true"></span>
+            <span class="warehouse-movement-chart__metric-label">@OutboundLabel</span>
+            <strong class="warehouse-movement-chart__metric-value">@TotalOutbound.ToString("N0")</strong>
+        </button>
+        <div class="warehouse-movement-chart__legend" aria-hidden="true">
+            <span class="@(activeSeries == ChartSeries.Outbound ? "warehouse-movement-chart__legend-item--muted" : null)">
+                <i class="warehouse-movement-chart__legend-dot warehouse-movement-chart__legend-dot--inbound"></i>@InboundLabel
+            </span>
+            <span class="@(activeSeries == ChartSeries.Inbound ? "warehouse-movement-chart__legend-item--muted" : null)">
+                <i class="warehouse-movement-chart__legend-dot warehouse-movement-chart__legend-dot--outbound"></i>@OutboundLabel
+            </span>
+        </div>
+    </div>
+
+    <div class="warehouse-movement-chart__list">
+        @foreach (var (item, index) in Items.Select((item, index) => (item, index)))
+        {
+            var inboundValue = activeSeries == ChartSeries.Outbound ? 0 : item.InboundValue;
+            var outboundValue = activeSeries == ChartSeries.Inbound ? 0 : item.OutboundValue;
+            var total = inboundValue + outboundValue;
+            var width = MaxValue > 0 ? total / MaxValue * 100 : 0;
+            var inboundShare = total > 0 ? inboundValue / total * 100 : 0;
+            var outboundShare = total > 0 ? outboundValue / total * 100 : 0;
+
+            <button type="button"
+                    class="warehouse-movement-chart__row"
+                    disabled="@(!IsClickable)"
+                    aria-label="@($"{item.Label}: {InboundLabel} {item.InboundValue:N0}, {OutboundLabel} {item.OutboundValue:N0}, {TotalLabel} {total:N0}")"
+                    title="@($"{item.Label} · {TotalLabel}: {total:N0}")"
+                    @onclick="() => HandleItemClickAsync(index)">
+                <span class="warehouse-movement-chart__rank" aria-hidden="true">@((index + 1).ToString("D2"))</span>
+                <span class="warehouse-movement-chart__identity">
+                    <strong class="warehouse-movement-chart__name">@item.Label</strong>
+                    <span class="warehouse-movement-chart__detail">
+                        @if (activeSeries != ChartSeries.Outbound)
+                        {
+                            <span class="warehouse-movement-chart__detail-in">+@item.InboundValue.ToString("N0")</span>
+                        }
+                        @if (activeSeries == ChartSeries.Total)
+                        {
+                            <span aria-hidden="true">/</span>
+                        }
+                        @if (activeSeries != ChartSeries.Inbound)
+                        {
+                            <span class="warehouse-movement-chart__detail-out">−@item.OutboundValue.ToString("N0")</span>
+                        }
+                    </span>
+                </span>
+                <span class="warehouse-movement-chart__track" aria-hidden="true">
+                    <span @key="animationKey"
+                          class="warehouse-movement-chart__fill"
+                          style="width: @FormatCssPercent(width)">
+                        <span class="warehouse-movement-chart__bar warehouse-movement-chart__bar--inbound"
+                              style="width: @FormatCssPercent(inboundShare)"></span>
+                        <span class="warehouse-movement-chart__bar warehouse-movement-chart__bar--outbound"
+                              style="width: @FormatCssPercent(outboundShare)"></span>
+                    </span>
+                </span>
+                <strong class="warehouse-movement-chart__total">@total.ToString("N0")</strong>
+            </button>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<ChartItem> Items { get; set; } = [];
+    [Parameter] public string AriaLabel { get; set; } = "Warehouse movements";
+    [Parameter] public string InboundLabel { get; set; } = "Inbound";
+    [Parameter] public string OutboundLabel { get; set; } = "Outbound";
+    [Parameter] public string TotalLabel { get; set; } = "Total";
+    [Parameter] public EventCallback<int> OnItemClick { get; set; }
+
+    private ChartSeries activeSeries = ChartSeries.Total;
+    private int animationKey;
+    private bool IsClickable => OnItemClick.HasDelegate;
+    private double MaxValue => Items.Count == 0
+        ? 0
+        : Items.Max(x => activeSeries switch
+        {
+            ChartSeries.Total => x.InboundValue + x.OutboundValue,
+            ChartSeries.Inbound => x.InboundValue,
+            ChartSeries.Outbound => x.OutboundValue,
+            _ => throw new ArgumentOutOfRangeException()
+        });
+    private double TotalInbound => Items.Sum(x => x.InboundValue);
+    private double TotalOutbound => Items.Sum(x => x.OutboundValue);
+    private double TotalValue => TotalInbound + TotalOutbound;
+
+    private string GetMetricClass(ChartSeries series)
+    {
+        var modifier = series switch
+        {
+            ChartSeries.Total => string.Empty,
+            ChartSeries.Inbound => " warehouse-movement-chart__metric--inbound",
+            ChartSeries.Outbound => " warehouse-movement-chart__metric--outbound",
+            _ => throw new ArgumentOutOfRangeException(nameof(series))
+        };
+        var active = activeSeries == series ? " warehouse-movement-chart__metric--active" : string.Empty;
+        return $"warehouse-movement-chart__metric{modifier}{active}";
+    }
+
+    private void SelectSeries(ChartSeries series)
+    {
+        activeSeries = series;
+        animationKey++;
+    }
+
+    private Task HandleItemClickAsync(int index) =>
+        IsClickable ? OnItemClick.InvokeAsync(index) : Task.CompletedTask;
+
+    /// <summary>
+    /// CSS width must use a dot decimal; tr-TR F2 yields "56,15%" which browsers ignore.
+    /// </summary>
+    public static string FormatCssPercent(double value) =>
+        Math.Clamp(value, 0, 100).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private enum ChartSeries
+    {
+        Total,
+        Inbound,
+        Outbound
+    }
+
+    public sealed class ChartItem
+    {
+        public required string Label { get; init; }
+        public double InboundValue { get; init; }
+        public double OutboundValue { get; init; }
+    }
+}

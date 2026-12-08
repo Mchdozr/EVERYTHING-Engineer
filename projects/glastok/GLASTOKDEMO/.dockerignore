@@ -1,0 +1,36 @@
+# OPS-10: build context'e sır, yedek, derleme çıktısı ve test/rapor dosyaları girmesin.
+# (Dockerfile'lar yalnızca EstokDemo.* projelerini derler.)
+**/bin/
+**/obj/
+**/TestResults*/
+**/node_modules/
+**/*.user
+.git/
+.vs/
+.vscode/
+.idea/
+
+# Sırlar ve ortam dosyaları
+.env
+.env.*
+!.env.example
+**/appsettings.*.local.json
+
+# Veri ve yedekler
+backups/
+# ÜRN-06: müşteri kurulumları (.env sırları, yedekler)
+customers/
+**/*.bak
+**/*.mdf
+**/*.ldf
+
+# İmaja gerekmeyenler
+EstokDemo.Tests.Unit/
+tests/
+test-raporlari/
+claudedocs/
+e-fatura-entegrasyonu/
+scripts/
+*.md
+Caddyfile
+docker-compose*.yml

@@ -1,0 +1,307 @@
+@page "/warehouses/new"
+@page "/warehouses/edit/{Id:int}"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Shared.Services
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Components
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@implements IDisposable
+
+<PageTitle>@(IsEditMode ? L.T("warehouseEdit.editTitle") : L.T("warehouseEdit.newTitle")) - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@(IsEditMode ? L.T("warehouseEdit.editTitle") : L.T("warehouseEdit.newTitle"))"
+           Subtitle="@(IsEditMode ? L.T("warehouseEdit.editSubtitle") : L.T("warehouseEdit.newSubtitle"))"
+           BreadcrumbItems="@_crumbs"
+           HeaderActions="@_headerActions">
+
+    @if (loading)
+    {
+        @* Canonical skeleton loader (replaces inline spinner block) *@
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="4" Columns="2" />
+        </DashboardCard>
+    }
+    else
+    {
+        @if (errorMessage != null)
+        {
+            <AlertBox Variant="danger" Dismissible="true">@errorMessage</AlertBox>
+        }
+
+        <DashboardCard Title="@L.T("warehouseEdit.section.basic.refined")">
+            <ChildContent>
+                <EditForm EditContext="@_editContext" OnValidSubmit="@HandleSubmit" FormName="WarehouseForm">
+                    <DataAnnotationsValidator />
+
+                    <section aria-labelledby="warehouseedit-section-basic" class="warehouseedit__section">
+                        <h2 id="warehouseedit-section-basic" class="warehouseedit__section-title">
+                            @L.T("warehouseEdit.section.basic.refined")
+                        </h2>
+
+                        <div class="gs-form-grid">
+                            <FormField Label="@L.T("warehouseEdit.codeLabel")"
+                                       Required="true"
+                                       HelpText="@L.T("warehouseEdit.help.code")">
+                                <InputText @bind-Value="formModel.Code"
+                                           class="gs-input"
+                                           type="text"
+                                           autocomplete="off"
+                                           placeholder="@L.T("warehouseEdit.placeholder.code.refined")" />
+                                <ValidationMessage For="@(() => formModel.Code)" class="gs-validation-message" />
+                            </FormField>
+
+                            <FormField Label="@L.T("common.name")"
+                                       Required="true"
+                                       HelpText="@L.T("warehouseEdit.help.name")">
+                                <InputText @bind-Value="formModel.Name"
+                                           class="gs-input"
+                                           type="text"
+                                           autocomplete="organization"
+                                           placeholder="@L.T("warehouseEdit.placeholder.name.refined")" />
+                                <ValidationMessage For="@(() => formModel.Name)" class="gs-validation-message" />
+                            </FormField>
+                        </div>
+                    </section>
+
+                    <section aria-labelledby="warehouseedit-section-location" class="warehouseedit__section">
+                        <h2 id="warehouseedit-section-location" class="warehouseedit__section-title">
+                            @L.T("warehouseEdit.section.location.refined")
+                        </h2>
+
+                        <FormField Label="@L.T("common.address")"
+                                   HelpText="@L.T("warehouseEdit.help.address")">
+                            <InputTextArea @bind-Value="formModel.Address"
+                                           class="gs-input gs-textarea"
+                                           rows="3"
+                                           autocomplete="street-address"
+                                           inputmode="text"
+                                           placeholder="@L.T("warehouseEdit.placeholder.address.refined")" />
+                            <ValidationMessage For="@(() => formModel.Address)" class="gs-validation-message" />
+                        </FormField>
+                    </section>
+
+                    <div class="gs-form-actions warehouseedit__actions">
+                        <Button Type="button" Variant="outline" OnClick="HandleCancel">
+                            <IconLeft><CloseIcon Size="18" /></IconLeft>
+                            <ChildContent>@L.T("common.cancel")</ChildContent>
+                        </Button>
+                        <Button Type="submit" Variant="primary" Loading="@saving">
+                            <IconLeft><SaveIcon Size="18" /></IconLeft>
+                            <ChildContent>@(IsEditMode ? L.T("warehouseEdit.submit.update") : L.T("warehouseEdit.submit.create"))</ChildContent>
+                        </Button>
+                    </div>
+                </EditForm>
+            </ChildContent>
+        </DashboardCard>
+    }
+</PageShell>
+
+<ConfirmDialog @ref="_dirtyConfirm"
+               Variant="default"
+               ConfirmText="@L.T("warehouseedit.dirty.discard")"
+               CancelText="@L.T("common.cancel")" />
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool IsEditMode => Id > 0;
+    private WarehouseFormModel formModel = new();
+    private EditContext? _editContext;
+    private string _initialState = string.Empty;
+    private bool _isDirty = false;
+    private ConfirmDialog? _dirtyConfirm;
+
+    private bool loading = true;
+    private bool saving = false;
+    private string? errorMessage;
+
+    private const string ListRoute = "/warehouses";
+
+    private List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+
+    private RenderFragment _headerActions => @<text>
+        <Button Variant="ghost" OnClick="HandleCancel" AriaLabel="@L.T("common.back")">
+            <IconLeft><ChevronIcon Size="18" Direction="left" /></IconLeft>
+            <ChildContent>@L.T("common.back")</ChildContent>
+        </Button>
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Hydrate the permission cache before consulting HasPermission. Without
+        // this the first navigation to /warehouses/new (cold permission cache)
+        // resolves to false and triggers a redirect loop for users who DO have
+        // the permission. PermissionService.InitializeAsync is idempotent.
+        await PermissionService.InitializeAsync();
+
+        if (!PermissionService.HasPermission(p => p.CanEditWarehouses))
+        {
+            Navigation.NavigateTo(ListRoute, forceLoad: false);
+            return;
+        }
+
+        BuildBreadcrumbs();
+
+        if (IsEditMode)
+        {
+            await LoadWarehouse();
+        }
+        else
+        {
+            loading = false;
+        }
+
+        InitializeEditContext();
+    }
+
+    private void BuildBreadcrumbs()
+    {
+        _crumbs = new List<Breadcrumb.BreadcrumbItem>
+        {
+            new(L.T("warehouseedit.crumb.home"), "/"),
+            new(L.T("warehouseedit.crumb.warehouses"), ListRoute),
+            new(IsEditMode ? L.T("warehouseedit.crumb.edit") : L.T("warehouseedit.crumb.new"))
+        };
+    }
+
+    private void InitializeEditContext()
+    {
+        _editContext = new EditContext(formModel);
+        _initialState = SerializeModel();
+        _editContext.OnFieldChanged += OnFieldChanged;
+    }
+
+    private void OnFieldChanged(object? sender, FieldChangedEventArgs e)
+    {
+        _isDirty = SerializeModel() != _initialState;
+    }
+
+    private string SerializeModel() =>
+        System.Text.Json.JsonSerializer.Serialize(formModel);
+
+    private async Task LoadWarehouse()
+    {
+        try
+        {
+            loading = true;
+            errorMessage = null;
+            var warehouseDto = await ApiService.GetWarehouseAsync(Id);
+            if (warehouseDto != null)
+            {
+                formModel = new WarehouseFormModel
+                {
+                    Code = warehouseDto.Code,
+                    Name = warehouseDto.Name,
+                    Address = warehouseDto.Address
+                };
+            }
+            else
+            {
+                errorMessage = L.T("warehouseedit.notFound");
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "warehouseedit.load", L.T("warehouseEdit.loadError"));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        try
+        {
+            saving = true;
+            errorMessage = null;
+
+            if (IsEditMode)
+            {
+                var dto = new UpdateWarehouseDto
+                {
+                    Code = formModel.Code,
+                    Name = formModel.Name,
+                    Address = formModel.Address
+                };
+                await ApiService.UpdateWarehouseAsync(Id, dto);
+                Toasts.Success(L.T("warehouseedit.success.update"));
+            }
+            else
+            {
+                var dto = new CreateWarehouseDto
+                {
+                    Code = formModel.Code,
+                    Name = formModel.Name,
+                    Address = formModel.Address
+                };
+                await ApiService.CreateWarehouseAsync(dto);
+                Toasts.Success(L.T("warehouseedit.success.create"));
+            }
+
+            _isDirty = false;
+            Navigation.NavigateTo(ListRoute);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "warehouseedit.save", L.T("warehouseEdit.saveError"));
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        if (!_isDirty)
+        {
+            Navigation.NavigateTo(ListRoute);
+            return;
+        }
+
+        if (_dirtyConfirm == null)
+        {
+            Navigation.NavigateTo(ListRoute);
+            return;
+        }
+
+        var ok = await _dirtyConfirm.ShowAsync(
+            L.T("warehouseedit.dirty.title"),
+            L.T("warehouseedit.dirty.message"));
+
+        if (ok)
+        {
+            _isDirty = false;
+            Navigation.NavigateTo(ListRoute);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_editContext != null)
+        {
+            _editContext.OnFieldChanged -= OnFieldChanged;
+        }
+    }
+
+    private class WarehouseFormModel
+    {
+        [Required(ErrorMessage = "Lütfen depo kodu girin")]
+        [StringLength(50, MinimumLength = 2, ErrorMessage = "Depo kodu 2 ile 50 karakter arasında olmalı")]
+        public string Code { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Lütfen depo adı girin")]
+        [StringLength(200, MinimumLength = 2, ErrorMessage = "Depo adı 2 ile 200 karakter arasında olmalı")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(500, ErrorMessage = "Adres en fazla 500 karakter olabilir")]
+        public string? Address { get; set; }
+    }
+}

@@ -1,0 +1,97 @@
+@*
+    EmptyBoxIllustration — branded illustration for "no items" empty states.
+    A slightly tilted open cardboard box with a dotted blueprint shadow.
+    Pencil identity: industrial schematic + workshop blueprint feel.
+
+    Style:
+    - Stroke-based linework via currentColor
+    - Brand-yellow accent fill (var(--gs-primary))
+    - Subtle dotted-grid texture for blueprint feel
+    - 2px strokes matching the icon system
+*@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@(Size * 0.75)"
+     viewBox="0 0 240 180" fill="none"
+     class="gs-illustration gs-illustration--empty-box @CssClass"
+     role="img"
+     aria-hidden="true">
+
+    @* Blueprint dotted texture — subtle, dark-mode friendly *@
+    <defs>
+        <pattern id="gs-illu-dots-box" x="0" y="0" width="8" height="8" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.6" fill="currentColor" opacity="0.12"/>
+        </pattern>
+    </defs>
+
+    @* Blueprint background grid (clipped to lower half so it reads as floor) *@
+    <rect x="0" y="120" width="240" height="60" fill="url(#gs-illu-dots-box)"/>
+
+    @* Ground line *@
+    <line x1="20" y1="155" x2="220" y2="155"
+          stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+          opacity="0.35" stroke-dasharray="3 5"/>
+
+    @* Box shadow (soft yellow glow) *@
+    <ellipse cx="125" cy="158" rx="70" ry="6"
+             fill="var(--gs-primary)" opacity="0.18"/>
+
+    @* Box — back face (slightly tilted) *@
+    <path d="M 70 70 L 180 70 L 195 85 L 85 85 Z"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="var(--gs-primary)" fill-opacity="0.12"/>
+
+    @* Box — main body *@
+    <path d="M 70 70 L 70 145 L 175 145 L 175 70 Z"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="none"/>
+
+    @* Box — right side panel for depth *@
+    <path d="M 175 70 L 195 85 L 195 160 L 175 145 Z"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="currentColor" fill-opacity="0.06"/>
+
+    @* Box — open flaps (left and right) *@
+    <path d="M 70 70 L 55 50 L 110 45 L 122 70"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="var(--gs-primary)" fill-opacity="0.18"/>
+
+    <path d="M 175 70 L 195 50 L 145 42 L 122 70"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="var(--gs-primary)" fill-opacity="0.10"/>
+
+    @* Box label / packing tape *@
+    <rect x="90" y="100" width="65" height="10"
+          stroke="currentColor" stroke-width="1.5"
+          fill="var(--gs-primary)" fill-opacity="0.35"/>
+
+    @* Tape stripes *@
+    <line x1="98" y1="100" x2="98" y2="110" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+    <line x1="115" y1="100" x2="115" y2="110" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+    <line x1="132" y1="100" x2="132" y2="110" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+    <line x1="149" y1="100" x2="149" y2="110" stroke="currentColor" stroke-width="1" opacity="0.5"/>
+
+    @* Floating dots above box (suggesting "empty / awaiting content") *@
+    <circle cx="100" cy="30" r="2" fill="var(--gs-primary)" opacity="0.6"/>
+    <circle cx="125" cy="22" r="2.5" fill="var(--gs-primary)" opacity="0.8"/>
+    <circle cx="150" cy="32" r="2" fill="var(--gs-primary)" opacity="0.6"/>
+
+    @* Corner registration marks (blueprint detail) *@
+    <path d="M 10 10 L 10 18 M 10 10 L 18 10"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+    <path d="M 230 10 L 230 18 M 230 10 L 222 10"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+</svg>
+
+@code {
+    /// <summary>Width of the illustration in pixels. Height is auto-scaled to preserve aspect ratio.</summary>
+    [Parameter] public int Size { get; set; } = 240;
+
+    /// <summary>Optional extra CSS class.</summary>
+    [Parameter] public string? CssClass { get; set; }
+}

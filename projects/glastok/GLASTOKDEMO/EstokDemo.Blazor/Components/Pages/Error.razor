@@ -1,0 +1,59 @@
+@page "/Error"
+@using System.Diagnostics
+@attribute [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+@layout EmptyLayout
+@inject LocalizationService L
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>@L.T("error.title") - Stok Yönetim Sistemi</PageTitle>
+
+<div class="error-page" role="main">
+    <div class="error-page__content">
+        <div class="error-page__illustration" aria-hidden="true">
+            <ErrorIllustration Size="280" />
+        </div>
+        <h1 class="error-page__title">@L.T("error.title")</h1>
+        <p class="error-page__message">@L.T("error.message")</p>
+
+        @if (!string.IsNullOrEmpty(RequestId))
+        {
+            <div class="error-page__requestId">
+                <strong>@L.T("error.requestId"):</strong>
+                <code>@RequestId</code>
+            </div>
+            <p class="error-page__hint">@L.T("error.hint.requestId")</p>
+        }
+
+        <div class="error-page__actions">
+            <Button Variant="primary" OnClick="GoHome">@L.T("error.actions.home")</Button>
+            <Button Variant="ghost" OnClick="GoBack">@L.T("error.actions.back")</Button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+
+    protected override void OnInitialized()
+    {
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+    }
+
+    private void GoHome() => Nav.NavigateTo("/");
+
+    private async Task GoBack()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("history.back");
+        }
+        catch
+        {
+            Nav.NavigateTo("/");
+        }
+    }
+}

@@ -1,0 +1,52 @@
+.product-edit__sections {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-4);
+}
+
+.product-edit__alert {
+    margin-bottom: var(--gs-space-4);
+}
+
+.product-edit__full {
+    grid-column: 1 / -1;
+}
+
+.product-edit__input-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.product-edit__input-icon__icon {
+    position: absolute;
+    left: var(--gs-space-3);
+    display: inline-flex;
+    align-items: center;
+    color: var(--gs-text-muted);
+    pointer-events: none;
+}
+
+.product-edit__input-icon__field {
+    padding-left: calc(var(--gs-space-3) + 18px + var(--gs-space-2));
+}
+
+.product-edit__checkbox {
+    display: flex;
+    align-items: center;
+}
+
+.product-edit__actions {
+    justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+    .product-edit__actions {
+        flex-direction: column-reverse;
+    }
+
+    .product-edit__actions .gs-btn {
+        width: 100%;
+        justify-content: center;
+    }
+}

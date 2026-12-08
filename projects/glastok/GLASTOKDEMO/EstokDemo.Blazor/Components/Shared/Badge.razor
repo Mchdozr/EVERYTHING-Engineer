@@ -1,0 +1,22 @@
+@* Status badge component *@
+
+<span class="gs-badge gs-badge--@Variant gs-badge--@Size @CssClass">
+    @if (Icon != null)
+    {
+        <span class="gs-badge__icon">@Icon</span>
+    }
+    @Text
+</span>
+
+@code {
+    /// <summary>Text to display in the badge</summary>
+    [Parameter] public string Text { get; set; } = "";
+    /// <summary>Badge style variant: primary, dark, success, warning, danger, light</summary>
+    [Parameter] public string Variant { get; set; } = "primary";
+    /// <summary>Badge size: sm, md, lg</summary>
+    [Parameter] public string Size { get; set; } = "md";
+    /// <summary>Optional icon to display</summary>
+    [Parameter] public RenderFragment? Icon { get; set; }
+    /// <summary>Additional CSS classes</summary>
+    [Parameter] public string? CssClass { get; set; }
+}

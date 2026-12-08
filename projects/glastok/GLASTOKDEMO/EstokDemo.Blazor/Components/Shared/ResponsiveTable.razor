@@ -1,0 +1,394 @@
+@*
+    ResponsiveTable<TItem> — generic table that switches to mobile cards.
+    A single view is rendered (JS matchMedia). Both trees are never in the DOM together.
+
+    Usage:
+        <ResponsiveTable Items="@customers" TItem="CustomerDto" Loading="@loading"
+                         RowKey="@(c => c.Id)">
+            <Columns>
+                <Column TItem="CustomerDto" Title="Ad" Field="@(c => c.Name)" />
+            </Columns>
+            <MobileCardTemplate Context="customer">
+                <strong>@customer.Name</strong>
+            </MobileCardTemplate>
+        </ResponsiveTable>
+*@
+@typeparam TItem
+@implements IColumnRegistry<TItem>
+@implements IAsyncDisposable
+@inject LocalizationService L
+@inject IJSRuntime JS
+
+<CascadingValue Value="(IColumnRegistry<TItem>)this" IsFixed="true">
+    @* Render Columns slot once so child <Column> components can register. *@
+    <div class="gs-responsive-table__column-registry" hidden aria-hidden="true">
+        @Columns
+    </div>
+</CascadingValue>
+
+@{
+    var rootClass = _isMobile ? "gs-responsive-table gs-responsive-table--mobile" : "gs-responsive-table gs-responsive-table--desktop";
+}
+
+<div class="@rootClass">
+    @if (Loading)
+    {
+        @if (LoadingTemplate is not null)
+        {
+            @LoadingTemplate
+        }
+        else
+        {
+            <div class="gs-responsive-table__skeleton" aria-busy="true" aria-live="polite">
+                @{
+                    var colCount = Math.Max(_columns.Count, 1);
+                }
+                @for (var r = 0; r < 5; r++)
+                {
+                    <div class="gs-responsive-table__skeleton-row">
+                        @for (var c = 0; c < colCount; c++)
+                        {
+                            <div class="gs-responsive-table__skeleton-cell"></div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    }
+    else if (Items is null || !Items.Any())
+    {
+        @if (EmptyTemplate is not null)
+        {
+            @EmptyTemplate
+        }
+        else
+        {
+            <div class="gs-responsive-table__empty" role="status" aria-live="polite">
+                <p class="gs-responsive-table__empty-text">@L.T("common.noData")</p>
+            </div>
+        }
+    }
+    else if (_isMobile)
+    {
+        <ul class="gs-responsive-table__mobile gs-mobile-list" role="list">
+            @foreach (var item in Items)
+            {
+                var rowKey = RowKey is not null ? RowKey(item) : item;
+                var isClickable = OnRowClick.HasDelegate;
+                <li @key="rowKey" role="listitem" class="gs-responsive-table__mobile-item">
+                    <div class="gs-mobile-card @(isClickable ? "gs-mobile-card--clickable" : "")"
+                         tabindex="@(isClickable ? "0" : null)"
+                         role="@(isClickable ? "button" : null)"
+                         @onclick="() => HandleRowClick(item)"
+                         @onkeydown="(e) => HandleRowKeyDown(e, item)">
+                        <div class="gs-mobile-card__body">
+                            @if (MobileCardTemplate is not null)
+                            {
+                                @MobileCardTemplate(item)
+                            }
+                            else
+                            {
+                                @foreach (var col in _columns)
+                                {
+                                    <div class="gs-responsive-table__mobile-row">
+                                        @if (!string.IsNullOrEmpty(col.Title))
+                                        {
+                                            <span class="gs-responsive-table__mobile-label">@col.Title</span>
+                                        }
+                                        <span class="gs-responsive-table__mobile-value">
+                                            @if (col.Template is not null)
+                                            {
+                                                @col.Template(item)
+                                            }
+                                            else if (col.Field is not null)
+                                            {
+                                                @(col.Field(item)?.ToString())
+                                            }
+                                        </span>
+                                    </div>
+                                }
+                            }
+                        </div>
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+    else
+    {
+        <div class="gs-responsive-table__desktop">
+            <div class="gs-table-container">
+                <table class="gs-table">
+                    <caption class="gs-responsive-table__caption">@(Caption ?? Title ?? L.T("common.dataTable"))</caption>
+                    <thead class="gs-table__head">
+                        <tr>
+                            @for (var i = 0; i < _columns.Count; i++)
+                            {
+                                var col = _columns[i];
+                                var thClasses = BuildHeaderClasses(col);
+                                var thStyle = col.Width is not null ? $"width:{col.Width};" : null;
+                                <th scope="col" class="@thClasses" style="@thStyle"
+                                    aria-sort="@AriaSortFor(col)">
+                                    @if (col.Sortable && Sortable)
+                                    {
+                                        var sortKey = col.SortKey ?? col.Title;
+                                        <button type="button"
+                                                class="gs-responsive-table__sort-btn"
+                                                @onclick="() => HandleSortClick(sortKey)">
+                                            <span>@col.Title</span>
+                                            <span class="gs-responsive-table__sort-icon" aria-hidden="true">
+                                                @SortGlyph(sortKey)
+                                            </span>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        @col.Title
+                                    }
+                                </th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody class="gs-table__body">
+                        @foreach (var item in Items)
+                        {
+                            var rowKey = RowKey is not null ? RowKey(item) : item;
+                            var isClickable = OnRowClick.HasDelegate;
+                            var rowClasses = "gs-table__row" + (isClickable ? " gs-table__row--clickable" : "");
+                            <tr @key="rowKey"
+                                class="@rowClasses"
+                                tabindex="@(isClickable ? "0" : null)"
+                                role="@(isClickable ? "button" : null)"
+                                @onclick="() => HandleRowClick(item)"
+                                @onkeydown="(e) => HandleRowKeyDown(e, item)">
+                                @for (var c = 0; c < _columns.Count; c++)
+                                {
+                                    var col = _columns[c];
+                                    var tdClasses = BuildCellClasses(col);
+                                    <td class="@tdClasses">
+                                        @if (col.Template is not null)
+                                        {
+                                            @col.Template(item)
+                                        }
+                                        else if (col.Field is not null)
+                                        {
+                                            @(col.Field(item)?.ToString())
+                                        }
+                                    </td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>The data source. Null or empty → EmptyTemplate is rendered.</summary>
+    [Parameter] public IEnumerable<TItem>? Items { get; set; }
+
+    /// <summary>When true, renders LoadingTemplate (or default skeleton).</summary>
+    [Parameter] public bool Loading { get; set; }
+
+    /// <summary>Pixel breakpoint at which the table switches to mobile cards. Default 768.</summary>
+    [Parameter] public int SwitchAtPx { get; set; } = 768;
+
+    /// <summary>Stable row key used for @key — prevents DOM thrash on re-render.</summary>
+    [Parameter] public Func<TItem, object>? RowKey { get; set; }
+
+    /// <summary>Optional click handler — turns rows/cards into focusable buttons.</summary>
+    [Parameter] public EventCallback<TItem> OnRowClick { get; set; }
+
+    /// <summary>Globally enables sortable headers (per-column Sortable still required).</summary>
+    [Parameter] public bool Sortable { get; set; } = false;
+
+    /// <summary>Fired when a sortable header is activated.</summary>
+    [Parameter] public EventCallback<SortChange> OnSortChanged { get; set; }
+
+    /// <summary>Optional accessible caption for the table.</summary>
+    [Parameter] public string? Caption { get; set; }
+
+    /// <summary>Optional table title (used as caption fallback).</summary>
+    [Parameter] public string? Title { get; set; }
+
+    /// <summary>Slot for &lt;Column&gt; child components.</summary>
+    [Parameter] public RenderFragment? Columns { get; set; }
+
+    /// <summary>Per-row mobile card renderer.</summary>
+    [Parameter] public RenderFragment<TItem>? MobileCardTemplate { get; set; }
+
+    /// <summary>Optional override for the empty state.</summary>
+    [Parameter] public RenderFragment? EmptyTemplate { get; set; }
+
+    /// <summary>Optional override for the loading state.</summary>
+    [Parameter] public RenderFragment? LoadingTemplate { get; set; }
+
+    private readonly List<ColumnDefinition<TItem>> _columns = new();
+    private string? _activeSortKey;
+    private SortDirection _activeSortDirection = SortDirection.None;
+    private bool _isMobile;
+    private bool _viewportSubscribed;
+    private DotNetObjectReference<ResponsiveTable<TItem>>? _dotNetRef;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _viewportSubscribed)
+            return;
+
+        _viewportSubscribed = true;
+        try
+        {
+            _isMobile = await JS.InvokeAsync<bool>("glasstockViewport.isMobile", SwitchAtPx);
+            _dotNetRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("glasstockViewport.subscribe", _dotNetRef, SwitchAtPx);
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public Task OnViewportChanged(bool isMobile)
+    {
+        if (_isMobile == isMobile)
+            return Task.CompletedTask;
+        _isMobile = isMobile;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            if (_dotNetRef is not null)
+                await JS.InvokeVoidAsync("glasstockViewport.unsubscribe", _dotNetRef);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        finally
+        {
+            _dotNetRef?.Dispose();
+        }
+    }
+
+    void IColumnRegistry<TItem>.Register(ColumnDefinition<TItem> column)
+    {
+        if (!_columns.Contains(column))
+        {
+            _columns.Add(column);
+        }
+    }
+
+    void IColumnRegistry<TItem>.Unregister(ColumnDefinition<TItem> column)
+    {
+        _columns.Remove(column);
+    }
+
+    void IColumnRegistry<TItem>.NotifyChanged()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    private async Task HandleRowClick(TItem item)
+    {
+        if (OnRowClick.HasDelegate)
+        {
+            await OnRowClick.InvokeAsync(item);
+        }
+    }
+
+    private async Task HandleRowKeyDown(KeyboardEventArgs e, TItem item)
+    {
+        if (!OnRowClick.HasDelegate) return;
+        if (e.Key == "Enter" || e.Key == " " || e.Code == "Space")
+        {
+            await OnRowClick.InvokeAsync(item);
+        }
+    }
+
+    private async Task HandleSortClick(string sortKey)
+    {
+        if (_activeSortKey == sortKey)
+        {
+            _activeSortDirection = _activeSortDirection switch
+            {
+                SortDirection.Ascending => SortDirection.Descending,
+                SortDirection.Descending => SortDirection.None,
+                _ => SortDirection.Ascending
+            };
+            if (_activeSortDirection == SortDirection.None)
+            {
+                _activeSortKey = null;
+            }
+        }
+        else
+        {
+            _activeSortKey = sortKey;
+            _activeSortDirection = SortDirection.Ascending;
+        }
+
+        if (OnSortChanged.HasDelegate)
+        {
+            await OnSortChanged.InvokeAsync(new SortChange(sortKey, _activeSortDirection));
+        }
+        StateHasChanged();
+    }
+
+    private string BuildHeaderClasses(ColumnDefinition<TItem> col)
+    {
+        var classes = new List<string> { "gs-table__th" };
+        if (col.Align == "right") classes.Add("gs-responsive-table__cell--right");
+        else if (col.Align == "center") classes.Add("gs-responsive-table__cell--center");
+        if (!string.IsNullOrEmpty(col.Hide))
+        {
+            classes.Add($"gs-responsive-table__hide-{col.Hide}");
+        }
+        return string.Join(" ", classes);
+    }
+
+    private string BuildCellClasses(ColumnDefinition<TItem> col)
+    {
+        var classes = new List<string> { "gs-table__td" };
+        if (col.Align == "right") classes.Add("gs-responsive-table__cell--right");
+        else if (col.Align == "center") classes.Add("gs-responsive-table__cell--center");
+        if (!string.IsNullOrEmpty(col.Hide))
+        {
+            classes.Add($"gs-responsive-table__hide-{col.Hide}");
+        }
+        return string.Join(" ", classes);
+    }
+
+    private string AriaSortFor(ColumnDefinition<TItem> col)
+    {
+        if (!col.Sortable || !Sortable) return "none";
+        var key = col.SortKey ?? col.Title;
+        if (_activeSortKey != key) return "none";
+        return _activeSortDirection switch
+        {
+            SortDirection.Ascending => "ascending",
+            SortDirection.Descending => "descending",
+            _ => "none"
+        };
+    }
+
+    private string SortGlyph(string sortKey)
+    {
+        if (_activeSortKey != sortKey) return "↕"; // ↕
+        return _activeSortDirection switch
+        {
+            SortDirection.Ascending => "↑",  // ↑
+            SortDirection.Descending => "↓", // ↓
+            _ => "↕"
+        };
+    }
+}

@@ -1,0 +1,210 @@
+@*
+    Tabs — accessible tablist that hosts <Tab> children via [CascadingValue].
+
+    Usage:
+        <Tabs ActiveKey="@active" OnTabChanged="OnTabChange">
+            <Tab Key="general"  Title="Genel">     ...content... </Tab>
+            <Tab Key="security" Title="Güvenlik">  ...content... </Tab>
+        </Tabs>
+
+    Variants: "underline" (default brand variant), "pills", "buttons".
+    ResponsiveMode: "scroll" (default), "stack", "select" — controls
+    the mobile fallback when the tab strip overflows the viewport.
+
+    A11y: WAI-ARIA tab pattern.
+    - tablist:  role="tablist", aria-orientation="horizontal"
+    - tab:      role="tab", aria-selected, aria-controls, id
+    - tabpanel: role="tabpanel", aria-labelledby, tabindex="0"
+    Keyboard: ArrowLeft/Right rotate, Home/End jump, Enter/Space activate.
+*@
+
+@implements IDisposable
+
+<CascadingValue Value="this" IsFixed="true">
+    <div class="gs-tabs gs-tabs--@Variant gs-tabs--rm-@ResponsiveMode @CssClass">
+        @* Pre-render children once so they register themselves
+           with this Tabs parent before the header is built. *@
+        <div class="gs-tabs__registry-host" hidden>
+            @ChildContent
+        </div>
+
+        @if (ResponsiveMode == "select")
+        {
+            <label for="@SelectId" class="gs-tabs__select-label gs-tabs__select-label--mobile">
+                @MobileSelectLabel
+            </label>
+            <select id="@SelectId"
+                    class="gs-tabs__select gs-tabs__select--mobile"
+                    value="@ActiveKey"
+                    @onchange="OnSelectChanged">
+                @foreach (var t in _tabs)
+                {
+                    <option value="@t.Key" disabled="@t.Disabled">@t.Title</option>
+                }
+            </select>
+        }
+
+        <div class="gs-tabs__header" role="tablist" aria-orientation="horizontal">
+            @foreach (var tab in _tabs)
+            {
+                var isActive = string.Equals(tab.Key, ActiveKey, StringComparison.Ordinal);
+                <button type="button"
+                        role="tab"
+                        id="@TabHeaderId(tab.Key)"
+                        class="gs-tabs__tab @(isActive ? "gs-tabs__tab--active" : "") @(tab.Disabled ? "gs-tabs__tab--disabled" : "")"
+                        aria-selected="@(isActive ? "true" : "false")"
+                        aria-controls="@TabPanelId(tab.Key)"
+                        aria-disabled="@(tab.Disabled ? "true" : "false")"
+                        tabindex="@(isActive ? 0 : -1)"
+                        disabled="@tab.Disabled"
+                        @onclick="() => ActivateAsync(tab.Key)"
+                        @onkeydown="e => OnTabKeyDown(e, tab.Key)">
+                    @if (tab.Icon is not null)
+                    {
+                        <span class="gs-tabs__tab-icon" aria-hidden="true">@tab.Icon</span>
+                    }
+                    <span class="gs-tabs__tab-title">@tab.Title</span>
+                    @if (!string.IsNullOrEmpty(tab.Badge))
+                    {
+                        <span class="gs-tabs__tab-badge">@tab.Badge</span>
+                    }
+                </button>
+            }
+        </div>
+
+        <div class="gs-tabs__panels">
+            @foreach (var tab in _tabs)
+            {
+                var isActive = string.Equals(tab.Key, ActiveKey, StringComparison.Ordinal);
+                if (isActive && tab.ChildContent is not null)
+                {
+                    <div class="gs-tabs__panel"
+                         role="tabpanel"
+                         id="@TabPanelId(tab.Key)"
+                         aria-labelledby="@TabHeaderId(tab.Key)"
+                         tabindex="0">
+                        @tab.ChildContent
+                    </div>
+                }
+            }
+        </div>
+    </div>
+</CascadingValue>
+
+@code {
+    /// <summary>Currently active tab Key. Required.</summary>
+    [Parameter, EditorRequired] public string ActiveKey { get; set; } = string.Empty;
+
+    /// <summary>Fires with the new tab Key when the user activates a tab.</summary>
+    [Parameter] public EventCallback<string> OnTabChanged { get; set; }
+
+    /// <summary>"underline" (default) | "pills" | "buttons".</summary>
+    [Parameter] public string Variant { get; set; } = "underline";
+
+    /// <summary>"scroll" (default) | "stack" | "select" — mobile fallback for many tabs.</summary>
+    [Parameter] public string ResponsiveMode { get; set; } = "scroll";
+
+    /// <summary>Tab elements. Place &lt;Tab&gt; children inside.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    /// <summary>Optional extra CSS class on the root element.</summary>
+    [Parameter] public string? CssClass { get; set; }
+
+    /// <summary>
+    /// Label rendered above the mobile &lt;select&gt; fallback when
+    /// <see cref="ResponsiveMode"/> is "select". Visually hidden by CSS.
+    /// </summary>
+    [Parameter] public string MobileSelectLabel { get; set; } = "Sekme seç";
+
+    private readonly List<Tab> _tabs = new();
+    private readonly string _instanceId = $"gs-tabs-{Guid.NewGuid():N}";
+
+    private string SelectId => $"{_instanceId}-select";
+    private string TabHeaderId(string key) => $"{_instanceId}-tab-{key}";
+    private string TabPanelId(string key) => $"{_instanceId}-panel-{key}";
+
+    /// <summary>Called by &lt;Tab&gt; children during their OnInitialized.</summary>
+    internal void Register(Tab tab)
+    {
+        if (tab is null) return;
+        if (!_tabs.Contains(tab))
+        {
+            _tabs.Add(tab);
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Called by &lt;Tab&gt; children during Dispose.</summary>
+    internal void Unregister(Tab tab)
+    {
+        if (tab is null) return;
+        if (_tabs.Remove(tab))
+        {
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>Forces a re-render when a child Tab's parameters change.</summary>
+    internal void NotifyChildUpdated() => StateHasChanged();
+
+    private async Task ActivateAsync(string key)
+    {
+        if (string.IsNullOrEmpty(key)) return;
+        var target = _tabs.FirstOrDefault(t => t.Key == key);
+        if (target is null || target.Disabled) return;
+        if (string.Equals(key, ActiveKey, StringComparison.Ordinal)) return;
+        if (OnTabChanged.HasDelegate)
+        {
+            await OnTabChanged.InvokeAsync(key);
+        }
+    }
+
+    private async Task OnTabKeyDown(KeyboardEventArgs e, string currentKey)
+    {
+        if (_tabs.Count == 0) return;
+        var enabled = _tabs.Where(t => !t.Disabled).ToList();
+        if (enabled.Count == 0) return;
+
+        var idx = enabled.FindIndex(t => t.Key == currentKey);
+        if (idx < 0)
+        {
+            // Current tab is disabled — start from first enabled tab.
+            idx = 0;
+        }
+
+        switch (e.Key)
+        {
+            case "ArrowRight":
+                await ActivateAsync(enabled[(idx + 1) % enabled.Count].Key);
+                break;
+            case "ArrowLeft":
+                await ActivateAsync(enabled[(idx - 1 + enabled.Count) % enabled.Count].Key);
+                break;
+            case "Home":
+                await ActivateAsync(enabled[0].Key);
+                break;
+            case "End":
+                await ActivateAsync(enabled[^1].Key);
+                break;
+            case "Enter":
+            case " ":
+            case "Spacebar":
+                await ActivateAsync(currentKey);
+                break;
+        }
+    }
+
+    private async Task OnSelectChanged(ChangeEventArgs e)
+    {
+        var key = e.Value?.ToString();
+        if (!string.IsNullOrEmpty(key))
+        {
+            await ActivateAsync(key);
+        }
+    }
+
+    public void Dispose()
+    {
+        _tabs.Clear();
+    }
+}

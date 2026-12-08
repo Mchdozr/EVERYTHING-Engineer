@@ -1,0 +1,404 @@
+@typeparam TItem
+@inject IJSRuntime JSRuntime
+@inject ILogger<SearchableSelect<TItem>> Logger
+@implements IDisposable
+
+<div class="gs-searchable-select">
+    <div class="gs-searchable-select__trigger"
+         @onclick="ToggleDropdown"
+         @onkeydown="HandleTriggerKeyDown"
+         @ref="triggerRef"
+         tabindex="0"
+         role="combobox"
+         aria-haspopup="listbox"
+         aria-expanded="@(isOpen ? "true" : "false")"
+         aria-controls="@_listboxId"
+         aria-activedescendant="@(isOpen && _activeIndex >= 0 ? OptionId(_activeIndex) : null)">
+        @if (SelectedItem != null)
+        {
+            <span class="gs-searchable-select__value">@DisplayText(SelectedItem)</span>
+            <button type="button" class="gs-searchable-select__clear" @onclick="ClearSelection" @onclick:stopPropagation="true" title="Temizle" aria-label="Temizle">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        }
+        else
+        {
+            <span class="gs-searchable-select__placeholder">@Placeholder</span>
+        }
+        <svg class="gs-searchable-select__chevron" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </div>
+
+    @if (isOpen)
+    {
+        <div class="gs-searchable-select__backdrop" @onclick="CloseDropdown"></div>
+        <div class="gs-searchable-select__dropdown @(openUpward ? "gs-searchable-select__dropdown--up" : "")" style="position:fixed;z-index:10000;@dropdownStyle">
+            <div class="gs-searchable-select__search">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="opacity:0.5;flex-shrink:0;" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="text" class="gs-searchable-select__input" placeholder="Ara..." aria-label="Ara"
+                       value="@searchText"
+                       maxlength="@MaxSearchLength"
+                       @oninput="HandleSearchInputAsync"
+                       @onkeydown="HandleSearchKeyDown"
+                       @ref="searchInput" />
+            </div>
+            <div class="gs-searchable-select__options" id="@_listboxId" role="listbox">
+                @{ var filtered = GetFilteredItems(); }
+                @if (isSearching)
+                {
+                    <div class="gs-searchable-select__empty" role="status">Aranıyor...</div>
+                }
+                else if (SearchItems != null && searchText.Trim().Length < MinSearchLength)
+                {
+                    <div class="gs-searchable-select__empty" role="status">En az @MinSearchLength karakter yazın</div>
+                }
+                else if (searchError != null)
+                {
+                    <div class="gs-searchable-select__empty" role="alert">
+                        <span>@searchError</span>
+                        <button type="button" class="gs-btn gs-btn--ghost gs-btn--sm" @onclick="RetrySearchAsync">
+                            Tekrar dene
+                        </button>
+                    </div>
+                }
+                else if (!filtered.Any())
+                {
+                    <div class="gs-searchable-select__empty" role="status">Sonuç bulunamadı</div>
+                }
+                else
+                {
+                    @for (var i = 0; i < filtered.Count; i++)
+                    {
+                        var item = filtered[i];
+                        var index = i;
+                        var isSelected = SelectedItem != null && ItemValue(item).Equals(ItemValue(SelectedItem));
+                        var isActive = index == _activeIndex;
+                        <div class="gs-searchable-select__option @(isSelected ? "gs-searchable-select__option--selected" : "") @(isActive ? "gs-searchable-select__option--active" : "")"
+                             id="@OptionId(index)"
+                             role="option"
+                             aria-selected="@(isSelected ? "true" : "false")"
+                             @onclick="() => SelectItem(item)"
+                             @onmouseenter="() => _activeIndex = index">
+                            @if (ItemTemplate != null)
+                            {
+                                @ItemTemplate(item)
+                            }
+                            else
+                            {
+                                @DisplayText(item)
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public IEnumerable<TItem>? Items { get; set; }
+    [Parameter] public TItem? SelectedItem { get; set; }
+    [Parameter] public EventCallback<TItem?> SelectedItemChanged { get; set; }
+    [Parameter] public Func<TItem, string> DisplayText { get; set; } = item => item?.ToString() ?? "";
+    [Parameter] public Func<TItem, object> ItemValue { get; set; } = item => item!;
+    [Parameter] public string Placeholder { get; set; } = "Seçin...";
+    [Parameter] public RenderFragment<TItem>? ItemTemplate { get; set; }
+    [Parameter] public Func<string, CancellationToken, Task<IEnumerable<TItem>>>? SearchItems { get; set; }
+    [Parameter] public int MinSearchLength { get; set; } = 0;
+    [Parameter] public int MaxSearchLength { get; set; } = 100;
+    [Parameter] public int DebounceMilliseconds { get; set; } = 250;
+    [Parameter] public EventCallback<Exception> SearchFailed { get; set; }
+
+    private bool isOpen;
+    private bool openUpward;
+    private string searchText = "";
+    private string dropdownStyle = "";
+    private ElementReference searchInput;
+    private ElementReference triggerRef;
+    private int _activeIndex = -1;
+    private List<TItem> remoteItems = [];
+    private CancellationTokenSource? searchCancellation;
+    private bool isSearching;
+    private string? searchError;
+
+    // Stable per-instance ids for aria-controls + aria-activedescendant
+    private readonly string _listboxId = $"gss-listbox-{Guid.NewGuid():N}";
+    private string OptionId(int index) => $"{_listboxId}-opt-{index}";
+
+    private List<TItem> GetFilteredItems()
+    {
+        if (SearchItems != null) return remoteItems;
+        if (Items == null) return new();
+        if (string.IsNullOrWhiteSpace(searchText)) return Items.ToList();
+        return Items.Where(i => DisplayText(i).Contains(searchText, StringComparison.OrdinalIgnoreCase)).ToList();
+    }
+
+    private async Task ToggleDropdown()
+    {
+        if (isOpen)
+        {
+            CloseDropdown();
+            return;
+        }
+
+        await OpenDropdown();
+    }
+
+    private async Task OpenDropdown()
+    {
+        try
+        {
+            var pos = await JSRuntime.InvokeAsync<DropdownPositionDto>("positionSearchableDropdown", triggerRef, 400);
+            if (pos != null)
+            {
+                var ci = System.Globalization.CultureInfo.InvariantCulture;
+                openUpward = pos.OpenUpward;
+                var parts = new List<string>
+                {
+                    $"left:{pos.Left.ToString(ci)}px",
+                    $"width:{pos.Width.ToString(ci)}px",
+                    $"max-height:{pos.MaxHeight.ToString(ci)}px"
+                };
+                if (pos.Top.HasValue)
+                    parts.Add($"top:{pos.Top.Value.ToString(ci)}px");
+                if (pos.Bottom.HasValue)
+                    parts.Add($"bottom:{pos.Bottom.Value.ToString(ci)}px");
+                dropdownStyle = string.Join(";", parts) + ";";
+            }
+            else
+            {
+                openUpward = false;
+                dropdownStyle = "";
+            }
+        }
+        catch
+        {
+            openUpward = false;
+            dropdownStyle = "";
+        }
+
+        isOpen = true;
+        searchText = "";
+        remoteItems = [];
+        searchError = null;
+        // Pre-select the currently selected item, otherwise first item
+        var filtered = GetFilteredItems();
+        if (filtered.Count == 0)
+        {
+            _activeIndex = -1;
+        }
+        else if (SelectedItem != null)
+        {
+            var sel = filtered.FindIndex(i => ItemValue(i).Equals(ItemValue(SelectedItem!)));
+            _activeIndex = sel >= 0 ? sel : 0;
+        }
+        else
+        {
+            _activeIndex = 0;
+        }
+        StateHasChanged();
+
+        await Task.Delay(50);
+        try { await searchInput.FocusAsync(); } catch { }
+
+        if (SearchItems != null && searchText.Trim().Length >= MinSearchLength)
+        {
+            searchCancellation?.Cancel();
+            searchCancellation?.Dispose();
+            searchCancellation = new CancellationTokenSource();
+            await LoadOptionsAsync(searchText.Trim(), searchCancellation, debounce: false);
+        }
+    }
+
+    private async Task HandleSearchInputAsync(ChangeEventArgs args)
+    {
+        searchText = (args.Value?.ToString() ?? string.Empty);
+        if (searchText.Length > MaxSearchLength)
+            searchText = searchText[..MaxSearchLength];
+
+        _activeIndex = -1;
+        if (SearchItems == null)
+            return;
+
+        searchCancellation?.Cancel();
+        searchCancellation?.Dispose();
+        searchCancellation = new CancellationTokenSource();
+        var currentCancellation = searchCancellation;
+        var term = searchText.Trim();
+        if (term.Length < MinSearchLength)
+        {
+            remoteItems = [];
+            isSearching = false;
+            searchError = null;
+            return;
+        }
+
+        await LoadOptionsAsync(term, currentCancellation, debounce: true);
+    }
+
+    private async Task RetrySearchAsync()
+    {
+        var term = searchText.Trim();
+        if (SearchItems == null || term.Length < MinSearchLength)
+            return;
+
+        searchCancellation?.Cancel();
+        searchCancellation?.Dispose();
+        searchCancellation = new CancellationTokenSource();
+        await LoadOptionsAsync(term, searchCancellation, debounce: false);
+    }
+
+    private async Task LoadOptionsAsync(
+        string term,
+        CancellationTokenSource currentCancellation,
+        bool debounce)
+    {
+        isSearching = true;
+        searchError = null;
+        try
+        {
+            if (debounce)
+                await Task.Delay(DebounceMilliseconds, currentCancellation.Token);
+
+            var results = await SearchItems!(term, currentCancellation.Token);
+            if (!ReferenceEquals(searchCancellation, currentCancellation))
+                return;
+
+            remoteItems = results
+                .GroupBy(ItemValue)
+                .Select(group => group.First())
+                .ToList();
+            _activeIndex = remoteItems.Count > 0 ? 0 : -1;
+        }
+        catch (OperationCanceledException) when (currentCancellation.IsCancellationRequested)
+        {
+        }
+        catch (HttpRequestException ex)
+        {
+            await HandleSearchFailureAsync(ex, currentCancellation);
+        }
+        catch (Exception ex) when (ex.GetType().Name == "ApiRequestException")
+        {
+            await HandleSearchFailureAsync(ex, currentCancellation);
+        }
+        catch (Exception ex)
+        {
+            await HandleSearchFailureAsync(ex, currentCancellation);
+        }
+        finally
+        {
+            if (ReferenceEquals(searchCancellation, currentCancellation))
+                isSearching = false;
+        }
+    }
+
+    private async Task HandleSearchFailureAsync(
+        Exception exception,
+        CancellationTokenSource currentCancellation)
+    {
+        if (!ReferenceEquals(searchCancellation, currentCancellation))
+            return;
+
+        remoteItems = [];
+        _activeIndex = -1;
+        searchError = "Seçenekler yüklenemedi.";
+        Logger.LogWarning(exception, "SearchableSelect options could not be loaded");
+        await SearchFailed.InvokeAsync(exception);
+    }
+
+    private async Task SelectItem(TItem item)
+    {
+        SelectedItem = item;
+        await SelectedItemChanged.InvokeAsync(item);
+        isOpen = false;
+        searchText = "";
+        _activeIndex = -1;
+        // Return focus to the trigger so keyboard users can continue
+        try { await triggerRef.FocusAsync(); } catch { }
+    }
+
+    private async Task ClearSelection()
+    {
+        SelectedItem = default;
+        await SelectedItemChanged.InvokeAsync(default);
+    }
+
+    private void CloseDropdown()
+    {
+        searchCancellation?.Cancel();
+        isOpen = false;
+        searchText = "";
+        searchError = null;
+        openUpward = false;
+        _activeIndex = -1;
+    }
+
+    public void Dispose()
+    {
+        searchCancellation?.Cancel();
+        searchCancellation?.Dispose();
+    }
+
+    private async Task HandleTriggerKeyDown(KeyboardEventArgs e)
+    {
+        // Open dropdown on ArrowDown / ArrowUp / Enter / Space when closed
+        if (!isOpen)
+        {
+            if (e.Key == "ArrowDown" || e.Key == "ArrowUp" || e.Key == "Enter" || e.Key == " " || e.Key == "Spacebar")
+            {
+                await OpenDropdown();
+            }
+        }
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (!isOpen) return;
+        var filtered = GetFilteredItems();
+        if (e.Key == "Escape")
+        {
+            CloseDropdown();
+            try { await triggerRef.FocusAsync(); } catch { }
+        }
+        else if (e.Key == "ArrowDown")
+        {
+            if (filtered.Count == 0) return;
+            _activeIndex = (_activeIndex + 1) % filtered.Count;
+            StateHasChanged();
+        }
+        else if (e.Key == "ArrowUp")
+        {
+            if (filtered.Count == 0) return;
+            _activeIndex = (_activeIndex - 1 + filtered.Count) % filtered.Count;
+            StateHasChanged();
+        }
+        else if (e.Key == "Home")
+        {
+            if (filtered.Count == 0) return;
+            _activeIndex = 0;
+            StateHasChanged();
+        }
+        else if (e.Key == "End")
+        {
+            if (filtered.Count == 0) return;
+            _activeIndex = filtered.Count - 1;
+            StateHasChanged();
+        }
+        else if (e.Key == "Enter")
+        {
+            if (_activeIndex >= 0 && _activeIndex < filtered.Count)
+            {
+                await SelectItem(filtered[_activeIndex]);
+            }
+        }
+    }
+
+    private sealed class DropdownPositionDto
+    {
+        public double Left { get; set; }
+        public double Width { get; set; }
+        public double? Top { get; set; }
+        public double? Bottom { get; set; }
+        public double MaxHeight { get; set; }
+        public bool OpenUpward { get; set; }
+    }
+}

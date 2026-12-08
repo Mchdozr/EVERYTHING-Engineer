@@ -1,0 +1,277 @@
+@using EstokDemo.Blazor.Configuration
+@using Microsoft.Extensions.Options
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject AuthenticationStateProvider AuthStateProvider
+@inject IOptionsMonitor<SessionExpiryOptions> SessionOptions
+@inject EstokDemo.Blazor.Services.Bff.BffTokenService Tokens
+@inject AuthService AuthService
+@inject RefreshStateService RefreshState
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject ToastService Toast
+@inject IJSRuntime JS
+
+@if (_showDialog)
+{
+    <ConfirmDialog IsVisible="_showDialog"
+                   IsVisibleChanged="OnDialogVisibleChanged"
+                   Title="@(_backgroundPrompt ? L.T("session.backgroundTitle") : L.T("session.warnTitle"))"
+                   Message="@(_backgroundPrompt ? L.T("session.backgroundMessage") : L.T("session.warnMessage"))"
+                   ConfirmText="@L.T("session.extend")"
+                   CancelText="@L.T("session.later")"
+                   Variant="default"
+                   Type="ConfirmDialog.ConfirmType.Warning"
+                   CloseOnOverlayClick="false"
+                   AwaitConfirmDelegate="true"
+                   IsProcessing="_extending"
+                   OnConfirmed="OnExtendAsync"
+                   OnCancelled="OnLaterAsync" />
+}
+
+@code {
+    private bool _showDialog;
+    private bool _backgroundPrompt;
+    private bool _extending;
+    private bool _jsReady;
+    private DateTimeOffset? _snoozeUntilUtc;
+    private CancellationTokenSource? _loopCts;
+    private DotNetObjectReference<SessionExpiryWarning>? _selfRef;
+    private readonly SemaphoreSlim _tickGate = new(1, 1);
+
+    protected override void OnInitialized()
+    {
+        AuthStateProvider.AuthenticationStateChanged += OnAuthStateChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        RestartMonitor(state);
+        await StartBackgroundWatchAsync();
+    }
+
+    private async Task StartBackgroundWatchAsync()
+    {
+        if (_jsReady)
+            return;
+        _jsReady = true;
+        try
+        {
+            if (await JS.InvokeAsync<bool>("glastokSession.consumeOffer"))
+                await OnReturnedFromBackground();
+            _selfRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("glastokSession.watch", _selfRef);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public async Task OnReturnedFromBackground()
+    {
+        var state = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (state.User.Identity?.IsAuthenticated != true)
+            return;
+        if (_snoozeUntilUtc.HasValue && DateTimeOffset.UtcNow < _snoozeUntilUtc.Value)
+            return;
+
+        _backgroundPrompt = true;
+        _showDialog = true;
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private void OnAuthStateChanged(Task<AuthenticationState> task)
+    {
+        _ = InvokeAsync(async () =>
+        {
+            var state = await task;
+            RestartMonitor(state);
+            StateHasChanged();
+        });
+    }
+
+    private void RestartMonitor(AuthenticationState state)
+    {
+        var authed = state.User.Identity?.IsAuthenticated == true;
+        if (!authed)
+        {
+            StopMonitor();
+            _showDialog = false;
+            _backgroundPrompt = false;
+            _snoozeUntilUtc = null;
+            return;
+        }
+
+        StopMonitor();
+        _loopCts = new CancellationTokenSource();
+        var ct = _loopCts.Token;
+        _ = RunMonitorAsync(ct);
+    }
+
+    private async Task RunMonitorAsync(CancellationToken ct)
+    {
+        var intervalSec = Math.Clamp(SessionOptions.CurrentValue.CheckIntervalSeconds, 5, 120);
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(intervalSec));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                await TickAsync();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // normal shutdown
+        }
+    }
+
+    private void StopMonitor()
+    {
+        try
+        {
+            _loopCts?.Cancel();
+        }
+        catch
+        {
+            // ignore
+        }
+        _loopCts?.Dispose();
+        _loopCts = null;
+    }
+
+    private async Task TickAsync()
+    {
+        await _tickGate.WaitAsync();
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            if (state.User.Identity?.IsAuthenticated != true)
+                return;
+
+            // GÜV-13: token sunucu tarafı oturumda; süresi oradan okunur (başka sekme yenilediyse güncel).
+            var session = Tokens.Current;
+            if (session == null)
+                return;
+            var exp = new DateTimeOffset(DateTime.SpecifyKind(session.AccessTokenExpiresUtc, DateTimeKind.Utc));
+
+            var now = DateTimeOffset.UtcNow;
+            var opts = SessionOptions.CurrentValue;
+            var warnBefore = TimeSpan.FromSeconds(Math.Max(30, opts.WarnBeforeExpirySeconds));
+            // Token ömrü eşikten kısa ayarlanırsa (ör. 3 dk token, 300 sn eşik) her kontrolde yenileme
+            // yapılıp API'nin giriş/yenileme hız sınırına takılınıyordu: eşik en fazla ömrün yarısı.
+            if (session.AccessTokenLifetime is { } lifetime && lifetime > TimeSpan.Zero && warnBefore > lifetime / 2)
+                warnBefore = lifetime / 2;
+
+            var remaining = exp - now;
+            if (remaining > warnBefore)
+            {
+                if (_showDialog)
+                {
+                    _showDialog = false;
+                    await InvokeAsync(StateHasChanged);
+                }
+                return;
+            }
+
+            // GÜV-02: access token kısa ömürlü (15 dk); oturum refresh token ile sürer. Süre dolmadan
+            // sessizce yenilenir. Pencere yalnızca yenileme geçici olarak başarısız olursa gösterilir
+            // (önceden her token süresinin sonunda "oturum bitiyor" penceresi açılıyordu).
+            if (_snoozeUntilUtc.HasValue && now < _snoozeUntilUtc.Value && now < exp)
+                return;
+
+            var outcome = await RefreshState.RefreshOnceAsync(AuthService.RefreshAsync);
+            switch (outcome)
+            {
+                case TokenRefreshOutcome.Success:
+                    _snoozeUntilUtc = null;
+                    if (_showDialog && !_backgroundPrompt)
+                    {
+                        _showDialog = false;
+                        await InvokeAsync(StateHasChanged);
+                    }
+                    return;
+                case TokenRefreshOutcome.FailedTransient:
+                    _snoozeUntilUtc = DateTimeOffset.UtcNow.AddSeconds(60);
+                    if (!_showDialog)
+                    {
+                        _showDialog = true;
+                        await InvokeAsync(StateHasChanged);
+                    }
+                    return;
+                default:
+                    await ForceLogoutAsync();
+                    return;
+            }
+        }
+        finally
+        {
+            _tickGate.Release();
+        }
+    }
+
+    private Task OnDialogVisibleChanged(bool visible)
+    {
+        _showDialog = visible;
+        return Task.CompletedTask;
+    }
+
+    private async Task OnExtendAsync()
+    {
+        _extending = true;
+        try
+        {
+            var outcome = await RefreshState.RefreshOnceAsync(AuthService.RefreshAsync);
+            switch (outcome)
+            {
+                case TokenRefreshOutcome.Success:
+                    _snoozeUntilUtc = null;
+                    _backgroundPrompt = false;
+                    _showDialog = false;
+                    Toast.Success(L.T("session.extendedToast"));
+                    break;
+                case TokenRefreshOutcome.FailedTransient:
+                    Toast.Warning(L.T("session.extendFailedToast"));
+                    break;
+                default:
+                    await ForceLogoutAsync();
+                    break;
+            }
+        }
+        finally
+        {
+            _extending = false;
+        }
+    }
+
+    private Task OnLaterAsync()
+    {
+        _showDialog = false;
+        _backgroundPrompt = false;
+        _snoozeUntilUtc = DateTimeOffset.UtcNow.AddSeconds(
+            Math.Max(30, SessionOptions.CurrentValue.SnoozeSeconds));
+        return Task.CompletedTask;
+    }
+
+    private async Task ForceLogoutAsync()
+    {
+        _showDialog = false;
+        await AuthService.LogoutAsync();
+        Navigation.NavigateTo("/login", forceLoad: true);
+    }
+
+    public void Dispose()
+    {
+        AuthStateProvider.AuthenticationStateChanged -= OnAuthStateChanged;
+        StopMonitor();
+        _selfRef?.Dispose();
+        _tickGate.Dispose();
+    }
+}

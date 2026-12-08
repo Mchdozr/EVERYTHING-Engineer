@@ -1,0 +1,32 @@
+/*
+   Route-loaded global equivalent of Settings.razor.css.
+   Scoped deep combinators are normalized because this file is not scoped.
+*/
+.settings-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-4);
+    width: 100%;
+}
+
+.settings-shell .gs-tabs {
+    width: 100%;
+}
+
+.settings-shell .gs-tabs__panels {
+    margin-top: var(--gs-space-4);
+}
+
+@media (max-width: 767.98px) {
+    .settings-shell .gs-tabs__header {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--gs-bg);
+        padding-bottom: var(--gs-space-2);
+    }
+
+    .settings-shell .gs-tabs__panels {
+        margin-top: var(--gs-space-3);
+    }
+}

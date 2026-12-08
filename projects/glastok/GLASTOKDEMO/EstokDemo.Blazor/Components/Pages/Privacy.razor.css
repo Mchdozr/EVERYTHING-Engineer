@@ -1,0 +1,19 @@
+/* GÜV-17: aydınlatma metni okunabilir boyutta */
+.privacy-text h2 {
+    font-size: var(--gs-text-lg, 1.125rem);
+    margin: var(--gs-space-5, 1.25rem) 0 var(--gs-space-2, 0.5rem);
+}
+
+.privacy-text ul {
+    margin: 0 0 var(--gs-space-3, 0.75rem);
+    padding-left: 1.25rem;
+}
+
+.privacy-text li {
+    margin-bottom: var(--gs-space-2, 0.5rem);
+    line-height: 1.6;
+}
+
+.privacy-text p {
+    line-height: 1.6;
+}

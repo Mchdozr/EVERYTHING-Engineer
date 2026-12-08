@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes, viewport-fit=cover" />
+    <meta name="theme-color" content="#1A1A1A" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="GLASTOK" />
+    <meta name="description" content="Stok yönetim sistemi uygulaması" />
+    <meta http-equiv="Permissions-Policy" content="unload=*" />
+    <base href="/" />
+    <script src="/js/theme-init.js?v=20261009-csp"></script>
+    <link rel="stylesheet" href="css/glasstock-design-system.css?v=20261009-p0" />
+    <link rel="stylesheet" href="app.css?v=20261009-p0" />
+    @* CSS isolation scope öznitelikleri build sırasında Razor markup ile birlikte üretilir;
+       Docker bu eşleşmeyi değiştirmez. Layout/shared kritik stiller scoped bundle'da,
+       routable page stilleri ise RouteStyles ile yalnız ilgili URL'de yüklenir. *@
+    <link rel="stylesheet" href="EstokDemo.Blazor.styles.css?v=20261010-ui01" />
+    <RouteStyles @rendermode="InteractiveServer" />
+    <link rel="icon" type="image/png" href="favicon.png" />
+    <link rel="apple-touch-icon" href="icon-192.png" />
+    <link rel="manifest" href="manifest.json" />
+    <HeadOutlet @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+</head>
+
+<!-- data-enhance-nav="false" disables Blazor's enhanced navigation for the
+     entire document. With InteractiveServerRenderMode(prerender:false) every
+     page is server-interactive; enhanced nav (HTTP fetch + DOM diff) collides
+     with the SignalR circuit and produces nested layouts ("page inside page")
+     plus click-to-navigate that updates the URL but leaves the old content
+     rendered. Forcing each link to a full page navigation gives the circuit a
+     clean render every time. This is the official Blazor 8+ opt-out and
+     supersedes the earlier `Blazor.start({ ssr: { disableDomPreservation:true } })`
+     setting (which only disabled DOM preservation, not enhanced nav itself). -->
+<body data-enhance-nav="false">
+    <Routes @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    <div id="components-reconnect-modal">
+        <div>
+            <h5>Bağlantı koptu</h5>
+            <p>Sekme arka planda kaldığı için oturum durdu.</p>
+            <a href="">Sayfayı yenile</a>
+        </div>
+    </div>
+    <!-- GÜV-13: oturum HttpOnly çerezde; oturumsuz istek sunucuda /login'e yönlenir (tarayıcıda
+         önyükleme yönlendirmesi gerekmiyor). auth.js yalnızca çerez alma/silme ve indirme
+         yardımcılarını tanımlar; devrenin ilk JS çağrısından önce yüklü olsun.
+         circuit-resume.js, blazor.web.js WebSocket açmadan önce yüklenir. -->
+    <script src="js/auth.js?v=20261010-bff"></script>
+    <script src="js/circuit-resume.js?v=20261016-extend"></script>
+    <script src="_framework/blazor.web.js"></script>
+    <script src="js/app-interop.js?v=20261009-csp"></script>
+    <script src="js/dialog-utils.js?v=20260512-stale-guards"></script>
+    <script src="js/sidebar.js?v=20260511-2d"></script>
+    <script src="js/keyboard-shortcuts.js?v=20260518-global16"></script>
+</body>
+
+</html>

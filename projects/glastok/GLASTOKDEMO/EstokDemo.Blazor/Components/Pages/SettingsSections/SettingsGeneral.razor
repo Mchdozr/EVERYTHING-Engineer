@@ -1,0 +1,378 @@
+@*
+    SettingsGeneral — /settings/general section.
+
+    Hosts the system-wide data export (CSV) actions previously living in the
+    Settings.razor "data" tab. Audit findings preserved (06-settings-auth-misc):
+      - H7: preview shows first 20 rows but export downloads ALL — surfaced
+        in the preview modal footer count so users know what they're getting.
+      - H8: hard-coded Turkish CSV filenames — kept (urunler.csv etc) since
+        those are also embedded in the Excel header strings the API expects;
+        revisiting belongs to a separate Wave (data-format consolidation).
+
+    Permission gate: CanManageSettings — same as the legacy Settings page.
+*@
+
+@using EstokDemo.Application.DTOs
+@inject ApiService ApiService
+@inject IJSRuntime JSRuntime
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@implements IDisposable
+
+@if (!_canAccess)
+{
+    <EmptyState Title="@L.T("settings.permission.denied")" IconName="AlertCircleIcon" />
+}
+else
+{
+    <div class="settings-section-stack">
+        <DashboardCard Title="@L.T("settings.dataTitle")">
+            <div class="settings-stack">
+                @* ---------- Products ---------- *@
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <div class="settings-row__title">@L.T("products.title")</div>
+                        <div class="settings-row__desc">@L.T("settings.productsExport")</div>
+                    </div>
+                    <div class="settings-row__control">
+                        <Button Variant="outline" OnClick="OpenProductsPreview" Loading="_loadingPreview">
+                            <IconLeft><EyeIcon Size="16" /></IconLeft>
+                            <ChildContent>@L.T("settings.preview")</ChildContent>
+                        </Button>
+                    </div>
+                </div>
+
+                @* ---------- Categories ---------- *@
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <div class="settings-row__title">@L.T("categories.title")</div>
+                        <div class="settings-row__desc">@L.T("settings.categoriesExport")</div>
+                    </div>
+                    <div class="settings-row__control">
+                        <Button Variant="outline" OnClick="ExportCategories" Loading="_exportingCategories">
+                            <IconLeft><DownloadIcon Size="16" /></IconLeft>
+                            <ChildContent>@L.T("settings.csvDownload")</ChildContent>
+                        </Button>
+                    </div>
+                </div>
+
+                @* ---------- Warehouses ---------- *@
+                <div class="settings-row settings-row--wrap">
+                    <div class="settings-row__label">
+                        <div class="settings-row__title">@L.T("warehouses.title")</div>
+                        <div class="settings-row__desc">@L.T("settings.warehousesExport")</div>
+                    </div>
+                    <div class="settings-row__control settings-row__control--inline">
+                        <select class="gs-input"
+                                @bind="_warehouseExportType"
+                                aria-label="@L.T("warehouses.title")">
+                            <option value="summary">@L.T("settings.summary")</option>
+                            <option value="detailed">@L.T("settings.detailed")</option>
+                            <option value="lowstock">@L.T("settings.lowStockProducts")</option>
+                        </select>
+                        <Button Variant="outline" OnClick="ExportWarehouses" Loading="_exportingWarehouses">
+                            <IconLeft><DownloadIcon Size="16" /></IconLeft>
+                            <ChildContent>@L.T("settings.csvDownload")</ChildContent>
+                        </Button>
+                    </div>
+                </div>
+            </div>
+        </DashboardCard>
+    </div>
+}
+
+@* ---------- Products preview drawer ---------- *@
+<Drawer IsOpen="_showPreviewModal"
+        IsOpenChanged="OnPreviewOpenChanged"
+        Side="right"
+        Size="lg"
+        Title="@L.T("settings.previewTitle")">
+    <ChildContent>
+        @if (_previewProducts != null)
+        {
+            <div class="settings-table-scroll">
+                <table class="settings-table">
+                    <thead>
+                        <tr>
+                            <th>@L.T("common.code")</th>
+                            <th>@L.T("common.name")</th>
+                            <th>@L.T("common.description")</th>
+                            <th>@L.T("common.category")</th>
+                            <th class="settings-th--center">@L.T("settings.unitPrice")</th>
+                            <th class="settings-th--center">@L.T("settings.stockQuantity")</th>
+                            <th class="settings-th--center">@L.T("settings.minStock")</th>
+                            <th class="settings-th--center">@L.T("settings.activeCol")</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var p in _previewProducts.Take(20))
+                        {
+                            <tr>
+                                <td class="settings-td--mono">@p.Code</td>
+                                <td>@p.Name</td>
+                                <td>@(p.Description ?? "-")</td>
+                                <td>@(p.CategoryName ?? "-")</td>
+                                <td class="settings-td--center settings-td--mono">@p.UnitPrice.ToString("N0") TL</td>
+                                <td class="settings-td--center settings-td--mono">@p.StockQuantity.Qty()</td>
+                                <td class="settings-td--center settings-td--mono">@p.MinStockLevel.Qty()</td>
+                                <td class="settings-td--center">
+                                    <Badge Variant="@(p.IsActive ? "success" : "danger")"
+                                           Text="@(p.IsActive ? L.T("common.yes") : L.T("common.no"))" />
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </ChildContent>
+    <Footer>
+        @if (_previewProducts != null)
+        {
+            <span class="settings-modal__count">
+                @L.T("common.total") @_previewProducts.Count @L.T("common.product")
+            </span>
+        }
+        <div class="settings-modal__actions">
+            <Button Variant="outline" OnClick="ClosePreview">
+                @L.T("common.cancel")
+            </Button>
+            <Button Variant="primary" OnClick="DownloadFromPreview" Loading="_exportingProducts">
+                <IconLeft><DownloadIcon Size="16" /></IconLeft>
+                <ChildContent>@L.T("settings.csvDownload")</ChildContent>
+            </Button>
+        </div>
+    </Footer>
+</Drawer>
+
+@code {
+    private bool _canAccess;
+    private string _warehouseExportType = "summary";
+
+    private bool _exportingProducts;
+    private bool _exportingCategories;
+    private bool _exportingWarehouses;
+    private bool _loadingPreview;
+
+    private bool _showPreviewModal;
+    private List<ProductDto>? _previewProducts;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        _canAccess = PermissionService.HasPermission(p => p.CanManageSettings)
+                  || PermissionService.HasPermission(p => p.CanAccessSettingsGeneral);
+        if (_canAccess)
+            L.OnLanguageChanged += OnLocalizationChanged;
+    }
+
+    private async Task OpenProductsPreview()
+    {
+        _loadingPreview = true;
+        try
+        {
+            var result = await ApiService.GetProductsAsync(1, 10000);
+            _previewProducts = result.Items?.ToList() ?? new List<ProductDto>();
+            _showPreviewModal = true;
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.general", L.T("common.error").TrimEnd(' ', ':')));
+        }
+        finally
+        {
+            _loadingPreview = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ClosePreview()
+    {
+        _showPreviewModal = false;
+        _previewProducts = null;
+    }
+
+    private void OnPreviewOpenChanged(bool isOpen)
+    {
+        _showPreviewModal = isOpen;
+        if (!isOpen)
+        {
+            _previewProducts = null;
+        }
+    }
+
+    private async Task DownloadFromPreview()
+    {
+        if (_previewProducts == null) return;
+
+        _exportingProducts = true;
+        try
+        {
+            var csv = GenerateProductsCsv(_previewProducts);
+            await JSRuntime.InvokeVoidAsync("glasstockUtils.downloadCsv", csv, "urunler.csv");
+            Toasts.Success($"{_previewProducts.Count} {L.T("common.product")}");
+            ClosePreview();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.general", L.T("common.error").TrimEnd(' ', ':')));
+        }
+        finally
+        {
+            _exportingProducts = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ExportCategories()
+    {
+        _exportingCategories = true;
+        try
+        {
+            var categories = await ApiService.GetCategoriesAsync();
+            var csv = GenerateCategoriesCsv(categories);
+            await JSRuntime.InvokeVoidAsync("glasstockUtils.downloadCsv", csv, "kategoriler.csv");
+            Toasts.Success($"{categories.Count} {L.T("categories.title")}");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.general", L.T("common.error").TrimEnd(' ', ':')));
+        }
+        finally
+        {
+            _exportingCategories = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task ExportWarehouses()
+    {
+        _exportingWarehouses = true;
+        try
+        {
+            var warehouses = await ApiService.GetWarehousesAsync();
+            var productsResult = await ApiService.GetProductsAsync(1, 10000);
+            var products = productsResult.Items ?? new List<ProductDto>();
+
+            string csv;
+            string filename;
+            int count;
+
+            switch (_warehouseExportType)
+            {
+                case "detailed":
+                    csv = GenerateWarehousesDetailedCsv(warehouses, products);
+                    filename = "depolar_detayli.csv";
+                    count = warehouses.Count;
+                    break;
+                case "lowstock":
+                    csv = GenerateWarehousesLowStockCsv(products);
+                    filename = "depolar_eksik_urunler.csv";
+                    count = products.Count(p => StockThreshold.IsLow(p.StockQuantity, p.MinStockLevel));
+                    break;
+                default:
+                    csv = GenerateWarehousesCsv(warehouses);
+                    filename = "depolar.csv";
+                    count = warehouses.Count;
+                    break;
+            }
+
+            await JSRuntime.InvokeVoidAsync("glasstockUtils.downloadCsv", csv, filename);
+            Toasts.Success($"{count} {L.T("warehouses.title")}");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.general", L.T("common.error").TrimEnd(' ', ':')));
+        }
+        finally
+        {
+            _exportingWarehouses = false;
+            StateHasChanged();
+        }
+    }
+
+    private static string GenerateProductsCsv(List<ProductDto> products)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Kod,Ad,Aciklama,Kategori,BirimFiyat,StokMiktari,MinStokSeviyesi,Aktif");
+        foreach (var p in products)
+        {
+            sb.AppendLine($"\"{Escape(p.Code)}\",\"{Escape(p.Name)}\",\"{Escape(p.Description)}\",\"{Escape(p.CategoryName)}\",{FormatDecimal(p.UnitPrice)},{p.StockQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)},{p.MinStockLevel.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)},{(p.IsActive ? "Evet" : "Hayır")}");
+        }
+        return sb.ToString();
+    }
+
+    private static string GenerateCategoriesCsv(List<CategoryDto> categories)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Id,Ad,Aciklama,Aktif");
+        foreach (var c in categories)
+        {
+            sb.AppendLine($"{c.Id},\"{Escape(c.Name)}\",\"{Escape(c.Description)}\",{(c.IsActive ? "Evet" : "Hayır")}");
+        }
+        return sb.ToString();
+    }
+
+    private static string GenerateWarehousesCsv(List<WarehouseDto> warehouses)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Id,Kod,Ad,Adres,Aktif");
+        foreach (var w in warehouses)
+        {
+            sb.AppendLine($"{w.Id},\"{Escape(w.Code)}\",\"{Escape(w.Name)}\",\"{Escape(w.Address)}\",{(w.IsActive ? "Evet" : "Hayır")}");
+        }
+        return sb.ToString();
+    }
+
+    private static string GenerateWarehousesDetailedCsv(List<WarehouseDto> warehouses, List<ProductDto> products)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("DepoId,DepoKodu,DepoAdi,Adres,Aktif,ToplamUrunCesidi,ToplamStok,ToplamDeger");
+        foreach (var w in warehouses)
+        {
+            var productCount = products.Count;
+            var totalStock = products.Sum(p => p.StockQuantity);
+            var totalValue = products.Sum(p => p.StockQuantity * p.UnitPrice);
+            sb.AppendLine($"{w.Id},\"{Escape(w.Code)}\",\"{Escape(w.Name)}\",\"{Escape(w.Address)}\",{(w.IsActive ? "Evet" : "Hayır")},{productCount},{totalStock},{FormatDecimal(totalValue)}");
+        }
+        return sb.ToString();
+    }
+
+    private static string GenerateWarehousesLowStockCsv(List<ProductDto> products)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("UrunKodu,UrunAdi,Kategori,MevcutStok,MinStok,Eksik,BirimFiyat");
+        var lowStockProducts = products.Where(p => StockThreshold.IsLow(p.StockQuantity, p.MinStockLevel)).OrderBy(p => p.StockQuantity);
+        foreach (var p in lowStockProducts)
+        {
+            var eksik = p.MinStockLevel - p.StockQuantity;
+            sb.AppendLine($"\"{Escape(p.Code)}\",\"{Escape(p.Name)}\",\"{Escape(p.CategoryName)}\",{p.StockQuantity.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)},{p.MinStockLevel.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)},{eksik},{FormatDecimal(p.UnitPrice)}");
+        }
+        return sb.ToString();
+    }
+
+    private static string Escape(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        // OWASP CSV-injection guard: values starting with =/+/-/@ or whitespace control chars
+        // are interpreted as formulas by Excel/LibreOffice, so we prefix a single quote.
+        var firstChar = value[0];
+        if (firstChar == '=' || firstChar == '+' || firstChar == '-' || firstChar == '@'
+            || firstChar == '\t' || firstChar == '\r' || firstChar == '\n')
+        {
+            value = "'" + value;
+        }
+        return value.Replace("\"", "\"\"");
+    }
+
+    private static string FormatDecimal(decimal v) =>
+        v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    private void OnLocalizationChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        L.OnLanguageChanged -= OnLocalizationChanged;
+    }
+}

@@ -1,0 +1,400 @@
+@page "/login"
+@layout EmptyLayout
+@attribute [AllowAnonymous]
+@inject AuthService AuthService
+@inject NavigationManager Navigation
+@inject ILogger<Login> Logger
+@inject LocalizationService L
+@inject IJSRuntime JSRuntime
+@implements IDisposable
+
+<PageTitle>@L.T("login.title") - Stok Yönetim Sistemi</PageTitle>
+
+<div class="login-shell">
+    <section class="login-shell__form" aria-labelledby="login-shell-title">
+        <header class="login-shell__brand">
+            <div class="login-shell__logo login-shell__logo--tile" aria-hidden="true">
+                <img src="login-brand.png?v=20260513"
+                     alt=""
+                     class="login-shell__logo-img"
+                     loading="eager"
+                     decoding="async" />
+            </div>
+            <h1 id="login-shell-title" class="login-shell__title">@L.T("login.brand")</h1>
+            <p class="login-shell__subtitle">@L.T("login.subtitle")</p>
+        </header>
+
+        <EditForm Model="loginRequest"
+                  OnValidSubmit="HandleLogin"
+                  FormName="LoginForm"
+                  class="login-shell__editform">
+            <DataAnnotationsValidator />
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="login-shell__error" role="alert" aria-live="assertive">
+                    <span>@errorMessage</span>
+                </div>
+            }
+
+            @if (_lockoutSeconds > 0)
+            {
+                <div class="login-shell__lockout" role="alert" aria-live="polite">
+                    <span>@(L.T("login.lockout").Replace("{n}", _lockoutSeconds.ToString()))</span>
+                </div>
+            }
+
+            <div class="login-shell__field">
+                <label class="login-shell__label" for="login-username">@L.T("login.field.username")</label>
+                <InputText id="login-username"
+                           @ref="_usernameInput"
+                           class="gs-input login-shell__input"
+                           type="text"
+                           inputmode="text"
+                           autocomplete="username"
+                           autocapitalize="off"
+                           autocorrect="off"
+                           spellcheck="false"
+                           enterkeyhint="next"
+                           autofocus
+                           placeholder="@L.T("login.usernamePlaceholder")"
+                           disabled="@isLoading"
+                           @bind-Value="loginRequest.Username" />
+                <ValidationMessage For="@(() => loginRequest.Username)" class="login-shell__validation" />
+            </div>
+
+            <div class="login-shell__field login-shell__field--password">
+                <label class="login-shell__label" for="login-password">@L.T("login.field.password")</label>
+                <div class="login-shell__password">
+                    <InputText id="login-password"
+                               class="gs-input login-shell__input login-shell__input--password"
+                               type="@(_showPassword ? "text" : "password")"
+                               autocomplete="current-password"
+                               enterkeyhint="go"
+                               placeholder="@L.T("login.passwordPlaceholder")"
+                               disabled="@isLoading"
+                               @bind-Value="loginRequest.Password" />
+                    <button type="button"
+                            class="login-shell__toggle"
+                            @onclick="TogglePassword"
+                            aria-label="@L.T(_showPassword ? "login.password.hide" : "login.password.show")"
+                            aria-pressed="@(_showPassword ? "true" : "false")"
+                            disabled="@isLoading">
+                        <span class="login-shell__toggle-icon" @key="_showPassword" aria-hidden="true">
+                            @if (_showPassword)
+                            {
+                                <EyeOffIcon Size="20" StrokeWidth="2" />
+                            }
+                            else
+                            {
+                                <EyeIcon Size="20" StrokeWidth="2" />
+                            }
+                        </span>
+                    </button>
+                </div>
+                <ValidationMessage For="@(() => loginRequest.Password)" class="login-shell__validation" />
+            </div>
+
+            <label class="login-shell__remember">
+                <InputCheckbox @bind-Value="loginRequest.RememberMe"
+                               class="login-shell__checkbox"
+                               disabled="@isLoading" />
+                <span>@L.T("login.remember")</span>
+            </label>
+
+            <button type="submit"
+                    class="login-shell__submit"
+                    disabled="@(isLoading || _lockoutSeconds > 0)"
+                    aria-busy="@(isLoading ? "true" : null)">
+                @if (isLoading)
+                {
+                    <span class="login-shell__spinner" aria-hidden="true"></span>
+                    <span>@L.T("login.loggingIn")</span>
+                }
+                else
+                {
+                    <span>@L.T("login.submit")</span>
+                }
+            </button>
+
+            <div class="login-shell__links">
+                <a href="/forgot-password" class="login-shell__link">@L.T("login.forgotPassword")</a>
+            </div>
+        </EditForm>
+
+        <footer class="login-shell__footer">
+            <p>@(L.T("login.copyright").Replace("{year}", DateTime.Now.Year.ToString()))</p>
+        </footer>
+    </section>
+
+    <aside class="login-shell__hero" aria-hidden="true">
+        <div class="login-shell__hero-content">
+            <div class="login-shell__hero-mark">G</div>
+            <h2 class="login-shell__hero-title">@L.T("login.hero.title")</h2>
+            <p class="login-shell__hero-tagline">@L.T("login.hero.tagline")</p>
+            <ul class="login-shell__hero-modules">
+                <li>STOK</li>
+                <li>SiPARiS</li>
+                <li>FATURA</li>
+            </ul>
+        </div>
+    </aside>
+</div>
+
+@code {
+    private LoginRequest loginRequest = new();
+    private bool isLoading = false;
+    private string? errorMessage;
+    private bool _showPassword;
+    private int _lockoutSeconds;
+    private System.Threading.Timer? _lockoutTimer;
+    private InputText? _usernameInput;
+
+    protected override void OnInitialized()
+    {
+        L.OnLanguageChanged += OnLanguageChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            // Pull saved language so the page text matches the locale switcher.
+            try
+            {
+                var savedLang = await JSRuntime.InvokeAsync<string>("glasstockLang.get");
+                if (!string.IsNullOrEmpty(savedLang) && savedLang != L.CurrentLanguage)
+                {
+                    L.SetLanguage(savedLang);
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogDebug(ex, "Login: language preference fetch failed during prerender.");
+            }
+
+            // Auth check (kept here so JS interop is available; avoids soft-nav from OnInitializedAsync).
+            try
+            {
+                if (await AuthService.IsAuthenticatedAsync())
+                {
+                    await JSRuntime.InvokeVoidAsync("glasstockAuth.navigateAfterLogin", ResolveReturnUrlPath());
+                    return;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogDebug(ex, "Login: auth check failed during first render.");
+            }
+
+            StateHasChanged();
+        }
+    }
+
+    private void OnLanguageChanged() => InvokeAsync(StateHasChanged);
+
+    private void TogglePassword()
+    {
+        _showPassword = !_showPassword;
+        StateHasChanged();
+    }
+
+    private async Task HandleLogin()
+    {
+        if (isLoading || _lockoutSeconds > 0) return;
+
+        isLoading = true;
+        errorMessage = null;
+        StateHasChanged();
+
+        try
+        {
+            var (success, error, ticket) = await AuthService.LoginAsync(loginRequest);
+
+            if (success && ticket is not null)
+            {
+                // GÜV-13: token tarayıcıya gelmez. Tek kullanımlık bilet ile HttpOnly oturum çerezi
+                // alınır, ardından tam sayfa yönlendirme yapılır (tek interop — circuit kopmasını önler).
+                var target = ResolveReturnUrlPath();
+                try
+                {
+                    if (await JSRuntime.InvokeAsync<bool>("glasstockAuth.completeLogin", ticket, target))
+                        return;
+                    errorMessage = L.T("login.failed");
+                }
+                catch (Microsoft.JSInterop.JSDisconnectedException)
+                {
+                    // location.replace tetiklendi — circuit kapandi.
+                }
+                return;
+            }
+
+            if (IsRateLimitError(error))
+            {
+                errorMessage = ExtractLockoutMessage(error);
+                StartLockoutCountdown(ParseLockoutSeconds(error));
+            }
+            else
+            {
+                errorMessage = MapErrorMessage(error);
+            }
+        }
+        catch (HttpRequestException ex)
+        {
+            Logger.LogWarning(ex, "Login network error.");
+            if (IsRateLimitError(ex.Message))
+            {
+                errorMessage = ExtractLockoutMessage(ex.Message);
+                StartLockoutCountdown(ParseLockoutSeconds(ex.Message));
+            }
+            else
+            {
+                errorMessage = L.T("login.error.network");
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "login.page", L.T("login.unexpectedError").TrimEnd(' ', ':'));
+        }
+        finally
+        {
+            if (isLoading)
+            {
+                isLoading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private static string ExtractLockoutMessage(string? error)
+    {
+        if (string.IsNullOrEmpty(error))
+            return string.Empty;
+        var idx = error.IndexOf('{');
+        var text = idx >= 0 ? error[(idx + 1)..].Trim() : error;
+        if (text.StartsWith("Status:", StringComparison.OrdinalIgnoreCase))
+        {
+            var dot = text.IndexOf(". ", StringComparison.Ordinal);
+            if (dot >= 0 && dot + 2 < text.Length)
+                text = text[(dot + 2)..].Trim();
+        }
+        return text;
+    }
+
+    private static int ParseLockoutSeconds(string? error)
+    {
+        if (string.IsNullOrEmpty(error))
+            return 30;
+        var match = System.Text.RegularExpressions.Regex.Match(error, @"(\d+)\s*saniye", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (match.Success && int.TryParse(match.Groups[1].Value, out var sec))
+            return Math.Clamp(sec, 1, 900);
+        return 30;
+    }
+
+    private static bool IsRateLimitError(string? error)
+    {
+        if (string.IsNullOrEmpty(error)) return false;
+        return error.Contains("429", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Çok fazla", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("Cok fazla", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("too many", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("TooManyRequests", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("rate limit", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Convert raw AuthService error strings into localized, user-facing messages.
+    /// </summary>
+    private string MapErrorMessage(string? error)
+    {
+        if (string.IsNullOrEmpty(error)) return L.T("login.failed");
+        if (error.Contains("401") || error.Contains("Unauthorized", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("hatalı", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("hatali", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("invalid", StringComparison.OrdinalIgnoreCase))
+        {
+            return L.T("login.error.invalid");
+        }
+        if (error.Contains("Network", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("network", StringComparison.OrdinalIgnoreCase)
+            || error.Contains("HttpRequest", StringComparison.OrdinalIgnoreCase))
+        {
+            return L.T("login.error.network");
+        }
+        return L.T("login.failed");
+    }
+
+    private void StartLockoutCountdown(int seconds)
+    {
+        _lockoutSeconds = seconds;
+        _lockoutTimer?.Dispose();
+        _lockoutTimer = new System.Threading.Timer(_ =>
+        {
+            InvokeAsync(() =>
+            {
+                _lockoutSeconds--;
+                if (_lockoutSeconds <= 0)
+                {
+                    _lockoutSeconds = 0;
+                    _lockoutTimer?.Dispose();
+                    _lockoutTimer = null;
+                }
+                StateHasChanged();
+            });
+        }, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private void NavigateToReturnUrl(bool forceReload = false)
+    {
+        Navigation.NavigateTo(ResolveReturnUrlPath(), forceLoad: forceReload);
+    }
+
+    private string ResolveReturnUrlPath()
+    {
+        var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+        var queryParams = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        var returnUrl = queryParams["returnUrl"];
+
+        if (!string.IsNullOrEmpty(returnUrl))
+        {
+            try
+            {
+                var decodedUrl = Uri.UnescapeDataString(returnUrl);
+                if (IsSafeRelativeUrl(decodedUrl))
+                {
+                    if (decodedUrl.StartsWith("/login", StringComparison.OrdinalIgnoreCase))
+                        return "/";
+                    return decodedUrl;
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "URL validation failed for redirect: {ReturnUrl}", returnUrl);
+            }
+        }
+
+        return "/";
+    }
+
+    /// <summary>
+    /// Open-redirect koruma: yalnizca tek "/" ile baslayan, baska origin'e gitmeyen,
+    /// backslash veya encoded slash icermeyen path'lere izin ver.
+    /// </summary>
+    private static bool IsSafeRelativeUrl(string url)
+    {
+        if (string.IsNullOrEmpty(url)) return false;
+        if (!url.StartsWith("/")) return false;
+        if (url.StartsWith("//")) return false;
+        if (url.StartsWith("/\\")) return false;
+        if (url.Contains("\\")) return false;
+        if (url.Contains("%2f", StringComparison.OrdinalIgnoreCase)) return false;
+        if (url.Contains("%5c", StringComparison.OrdinalIgnoreCase)) return false;
+        return Uri.IsWellFormedUriString(url, UriKind.Relative);
+    }
+
+    public void Dispose()
+    {
+        L.OnLanguageChanged -= OnLanguageChanged;
+        _lockoutTimer?.Dispose();
+    }
+}

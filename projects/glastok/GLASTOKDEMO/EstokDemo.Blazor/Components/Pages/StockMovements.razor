@@ -1,0 +1,455 @@
+@page "/stock-movements"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Core.Entities
+@using EstokDemo.Shared.DTOs
+@using EstokDemo.Shared.Services
+@using EstokDemo.Blazor.Components.Shared
+@using Microsoft.AspNetCore.Components
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+
+<PageTitle>@L.T("stockmovements.title") - Stok Yönetim Sistemi</PageTitle>
+
+@if (!canViewStockMovement)
+{
+    <PageShell Title="@L.T("stockmovements.title")" Subtitle="@L.T("stockmovements.subtitle")">
+        <EmptyState Title="@L.T("stockmovements.title")"
+                    Description="@L.T("common.unexpectedError")"
+                    IconName="AlertCircleIcon" />
+    </PageShell>
+}
+else
+{
+    <PageShell Title="@L.T("stockmovements.title")"
+               Subtitle="@L.T("stockmovements.subtitle")"
+               HeaderActions="@_headerActions">
+
+        @* Filter bar — date range + product + warehouse + type *@
+        <div class="stockmovements-filters" role="search">
+            <div class="stockmovements-filters__field">
+                <label for="sm-filter-date-from" class="stockmovements-filters__label">
+                    @L.T("stockmovements.filter.dateFrom")
+                </label>
+                <input id="sm-filter-date-from"
+                       type="date"
+                       class="gs-input stockmovements-filters__input"
+                       value="@FormatDate(startDate)"
+                       @onchange="OnStartDateChanged" />
+            </div>
+
+            <div class="stockmovements-filters__field">
+                <label for="sm-filter-date-to" class="stockmovements-filters__label">
+                    @L.T("stockmovements.filter.dateTo")
+                </label>
+                <input id="sm-filter-date-to"
+                       type="date"
+                       class="gs-input stockmovements-filters__input"
+                       value="@FormatDate(endDate)"
+                       @onchange="OnEndDateChanged" />
+            </div>
+
+            <div class="stockmovements-filters__field">
+                <label for="sm-filter-type" class="stockmovements-filters__label">
+                    @L.T("stockmovements.filter.type")
+                </label>
+                <select id="sm-filter-type"
+                        class="gs-select stockmovements-filters__input"
+                        value="@selectedMovementType"
+                        @onchange="OnTypeChanged">
+                    <option value="">@L.T("stockmovements.type.all")</option>
+                    <option value="In">@L.T("stockmovements.type.in")</option>
+                    <option value="Out">@L.T("stockmovements.type.out")</option>
+                    <option value="Sale">@L.T("stockmovements.type.sale")</option>
+                    <option value="Transfer">@L.T("stockmovements.type.transfer")</option>
+                    <option value="Return">@L.T("stockmovements.type.return")</option>
+                    <option value="Adjustment">@L.T("stockmovements.type.adjustment")</option>
+                </select>
+            </div>
+
+            <div class="stockmovements-filters__field">
+                <label for="sm-filter-warehouse" class="stockmovements-filters__label">
+                    @L.T("stockmovements.filter.warehouse")
+                </label>
+                <select id="sm-filter-warehouse"
+                        class="gs-select stockmovements-filters__input"
+                        value="@selectedWarehouseId"
+                        @onchange="OnWarehouseChanged">
+                    <option value="0">@L.T("stockmovements.filter.allWarehouses")</option>
+                    @foreach (var warehouse in warehouses)
+                    {
+                        <option value="@warehouse.Id">@warehouse.Name</option>
+                    }
+                </select>
+            </div>
+
+            <div class="stockmovements-filters__field">
+                <label for="sm-filter-product" class="stockmovements-filters__label">
+                    @L.T("stockmovements.filter.product")
+                </label>
+                <SearchableSelect TItem="ProductDto"
+                                  Items="products"
+                                  SearchItems="SearchProductsAsync"
+                                  SelectedItem="products.FirstOrDefault(p => p.Id == selectedProductId)"
+                                  SelectedItemChanged="OnProductSelectedAsync"
+                                  DisplayText="@(p => $"{p.Code} - {p.Name}")"
+                                  ItemValue="@(p => p.Id)"
+                                  Placeholder="@L.T("stockmovements.filter.allProducts")" />
+            </div>
+
+            <div class="stockmovements-filters__actions">
+                @if (HasActiveFilter)
+                {
+                    <Button Variant="ghost" Size="sm" OnClick="ClearFilters">
+                        @L.T("stockmovements.filter.clear")
+                    </Button>
+                }
+            </div>
+        </div>
+
+        <ResponsiveTable Items="@movements"
+                         TItem="StockMovementDto"
+                         Loading="@loading"
+                         RowKey="@(m => (object)m.Id)"
+                         Caption="@L.T("stockmovements.title")">
+            <Columns>
+                <Column TItem="StockMovementDto"
+                        Title="@L.T("stockmovements.col.date")"
+                        Width="140px">
+                    <Template Context="m">
+                        <span class="stockmovements-cell--mono">
+                            @TurkeyTime.FormatTurkeyDateTime(m.Date)
+                        </span>
+                    </Template>
+                </Column>
+                <Column TItem="StockMovementDto"
+                        Title="@L.T("stockmovements.col.type")"
+                        Width="120px">
+                    <Template Context="m">
+                        <span class="gs-badge @GetMovementBadgeClass(m.MovementType)"
+                              aria-label="@GetMovementTypeText(m.MovementType)">
+                            @GetMovementTypeText(m.MovementType)
+                        </span>
+                    </Template>
+                </Column>
+                <Column TItem="StockMovementDto"
+                        Title="@L.T("stockmovements.col.product")"
+                        Field="@(m => (object?)m.ProductName)" />
+                <Column TItem="StockMovementDto"
+                        Title="@L.T("stockmovements.col.warehouse")"
+                        Hide="md">
+                    <Template Context="m">
+                        @(string.IsNullOrEmpty(m.WarehouseName) ? "-" : m.WarehouseName)
+                    </Template>
+                </Column>
+                <Column TItem="StockMovementDto"
+                        Title="@L.T("stockmovements.col.qty")"
+                        Width="90px"
+                        Align="right">
+                    <Template Context="m">
+                        <span class="@(IsIncomingMovement(m.MovementType) ? "stockmovements-qty--in" : "stockmovements-qty--out")">
+                            @(IsIncomingMovement(m.MovementType) ? "+" : "-")@m.Quantity.Qty(m.UnitSymbol)
+                        </span>
+                    </Template>
+                </Column>
+                <Column TItem="StockMovementDto"
+                        Title="@L.T("stockmovements.col.notes")"
+                        Hide="md">
+                    <Template Context="m">
+                        @if (!string.IsNullOrEmpty(m.Notes) && m.Notes.Contains("Fatura:"))
+                        {
+                            <span class="stockmovements-ref-badge">@m.Notes</span>
+                        }
+                        else
+                        {
+                            @(string.IsNullOrEmpty(m.Notes) ? "-" : m.Notes)
+                        }
+                    </Template>
+                </Column>
+            </Columns>
+            <MobileCardTemplate Context="m">
+                <div class="stockmovements-mc">
+                    <div class="stockmovements-mc__head">
+                        <strong class="stockmovements-mc__product">@m.ProductName</strong>
+                        <span class="gs-badge @GetMovementBadgeClass(m.MovementType)"
+                              aria-label="@GetMovementTypeText(m.MovementType)">
+                            @GetMovementTypeText(m.MovementType)
+                        </span>
+                    </div>
+                    <div class="stockmovements-mc__row">
+                        <span class="stockmovements-mc__label">@L.T("stockmovements.col.date"):</span>
+                        <span class="stockmovements-cell--mono">@TurkeyTime.FormatTurkeyDateTime(m.Date)</span>
+                    </div>
+                    <div class="stockmovements-mc__row">
+                        <span class="stockmovements-mc__label">@L.T("stockmovements.col.warehouse"):</span>
+                        <span>@(string.IsNullOrEmpty(m.WarehouseName) ? "-" : m.WarehouseName)</span>
+                    </div>
+                    <div class="stockmovements-mc__row">
+                        <span class="stockmovements-mc__label">@L.T("stockmovements.col.qty"):</span>
+                        <span class="@(IsIncomingMovement(m.MovementType) ? "stockmovements-qty--in" : "stockmovements-qty--out")">
+                            @(IsIncomingMovement(m.MovementType) ? "+" : "-")@m.Quantity.Qty(m.UnitSymbol)
+                        </span>
+                    </div>
+                    @if (!string.IsNullOrEmpty(m.Notes))
+                    {
+                        <div class="stockmovements-mc__row">
+                            <span class="stockmovements-mc__label">@L.T("stockmovements.col.notes"):</span>
+                            @if (m.Notes.Contains("Fatura:"))
+                            {
+                                <span class="stockmovements-ref-badge">@m.Notes</span>
+                            }
+                            else
+                            {
+                                <span>@m.Notes</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </MobileCardTemplate>
+            <EmptyTemplate>
+                <EmptyState Title="@(HasActiveFilter ? L.T("stockmovements.empty.filter.title") : L.T("stockmovements.empty.title"))"
+                            Description="@(HasActiveFilter ? L.T("stockmovements.empty.filter.desc") : L.T("stockmovements.empty.desc"))"
+                            IconName="@(HasActiveFilter ? "SearchIcon" : "PackageIcon")"
+                            Variant="@(HasActiveFilter ? "search" : "default")">
+                    <PrimaryAction>
+                        @if (HasActiveFilter)
+                        {
+                            <Button Variant="ghost" OnClick="ClearFilters">@L.T("stockmovements.filter.clear")</Button>
+                        }
+                        else if (canCreateStockMovement)
+                        {
+                            <Button Variant="primary" OnClick="AddMovement">@L.T("stockmovements.new")</Button>
+                        }
+                    </PrimaryAction>
+                </EmptyState>
+            </EmptyTemplate>
+        </ResponsiveTable>
+
+        @if (!loading && totalCount > 0)
+        {
+            <Pagination CurrentPage="pageNumber"
+                        PageSize="pageSize"
+                        TotalItems="totalCount"
+                        OnPageChanged="OnPageChanged"
+                        OnPageSizeChanged="OnPageSizeChanged" />
+        }
+    </PageShell>
+}
+
+@code {
+    private List<StockMovementDto> movements = new();
+    private List<ProductDto> products = new();
+    private List<WarehouseDto> warehouses = new();
+    private bool loading = true;
+    private int selectedProductId = 0;
+    private int selectedWarehouseId = 0;
+    private string selectedMovementType = string.Empty;
+    private DateTime? startDate;
+    private DateTime? endDate;
+
+    private bool canViewStockMovement = false;
+    private bool canCreateStockMovement = false;
+
+    // Pagination — server side
+    private int pageNumber = 1;
+    private int pageSize = 20;
+    private int totalCount = 0;
+
+    private bool HasActiveFilter =>
+        selectedProductId > 0
+        || selectedWarehouseId > 0
+        || !string.IsNullOrEmpty(selectedMovementType)
+        || startDate.HasValue
+        || endDate.HasValue;
+
+    private RenderFragment _headerActions => @<text>
+        @if (canCreateStockMovement)
+        {
+            @* UI-21: depolar arası transfer ve stok sayımı ayrı ekranlardan. *@
+            <Button Variant="outline" OnClick="@(() => Navigation.NavigateTo("/stock-movements/transfer"))">@L.T("stockmovements.action.transfer")</Button>
+            <Button Variant="outline" OnClick="@(() => Navigation.NavigateTo("/stock-movements/count"))">@L.T("stockmovements.action.count")</Button>
+            <Button Variant="primary" OnClick="AddMovement">@L.T("stockmovements.new")</Button>
+        }
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        canViewStockMovement = PermissionService.HasPermission(p => p.CanViewStockMovements);
+        canCreateStockMovement = PermissionService.HasPermission(p => p.CanCreateStockMovements);
+
+        if (!canViewStockMovement)
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        loading = true;
+        try
+        {
+            if (warehouses.Count == 0)
+            {
+                warehouses = await ApiService.GetWarehousesAsync();
+            }
+
+            var paged = await ApiService.GetStockMovementsAsync(
+                pageNumber,
+                pageSize,
+                selectedProductId > 0 ? selectedProductId : null,
+                selectedWarehouseId > 0 ? selectedWarehouseId : null,
+                string.IsNullOrEmpty(selectedMovementType) ? null : selectedMovementType,
+                startDate,
+                // Include the entire end day by pushing the boundary to 23:59:59.
+                endDate.HasValue ? endDate.Value.Date.AddDays(1).AddTicks(-1) : null);
+
+            movements = paged.Items?.ToList() ?? new();
+            totalCount = paged.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            movements = new();
+            totalCount = 0;
+            Toasts.Error(UiErrors.Format(ex, L, "stockmovements.load", L.T("stockmovements.load.error")));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task<IEnumerable<ProductDto>> SearchProductsAsync(
+        string term,
+        CancellationToken cancellationToken)
+        => await ApiService.SearchProductsAsync(term, 30, cancellationToken);
+
+    private async Task OnProductSelectedAsync(ProductDto? product)
+    {
+        products = product == null ? [] : [product];
+        selectedProductId = product?.Id ?? 0;
+        pageNumber = 1;
+        await LoadData();
+    }
+
+    private void AddMovement()
+    {
+        if (!canCreateStockMovement)
+        {
+            Toasts.Error(L.T("stockmovements.error.noCreatePermission"));
+            return;
+        }
+
+        Navigation.NavigateTo("/stock-movements/new");
+    }
+
+    private async Task OnFilterChanged()
+    {
+        // Reset to first page so the user always sees the start of the
+        // newly filtered dataset rather than an out-of-range slice.
+        pageNumber = 1;
+        await LoadData();
+    }
+
+    private async Task OnProductChanged(ChangeEventArgs e)
+    {
+        selectedProductId = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        await OnFilterChanged();
+    }
+
+    private async Task OnWarehouseChanged(ChangeEventArgs e)
+    {
+        selectedWarehouseId = int.TryParse(e.Value?.ToString(), out var id) ? id : 0;
+        await OnFilterChanged();
+    }
+
+    private async Task OnTypeChanged(ChangeEventArgs e)
+    {
+        selectedMovementType = e.Value?.ToString() ?? string.Empty;
+        await OnFilterChanged();
+    }
+
+    private async Task OnStartDateChanged(ChangeEventArgs e)
+    {
+        startDate = ParseDate(e.Value?.ToString());
+        await OnFilterChanged();
+    }
+
+    private async Task OnEndDateChanged(ChangeEventArgs e)
+    {
+        endDate = ParseDate(e.Value?.ToString());
+        await OnFilterChanged();
+    }
+
+    private async Task ClearFilters()
+    {
+        selectedProductId = 0;
+        selectedWarehouseId = 0;
+        selectedMovementType = string.Empty;
+        startDate = null;
+        endDate = null;
+        pageNumber = 1;
+        await LoadData();
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        pageNumber = page;
+        await LoadData();
+    }
+
+    private async Task OnPageSizeChanged(int size)
+    {
+        pageSize = size;
+        pageNumber = 1;
+        await LoadData();
+    }
+
+    private static DateTime? ParseDate(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        return DateTime.TryParse(value, out var parsed) ? parsed.Date : (DateTime?)null;
+    }
+
+    private static string FormatDate(DateTime? value) =>
+        value.HasValue ? value.Value.ToString("yyyy-MM-dd") : string.Empty;
+
+    private static bool IsIncomingMovement(MovementType type) =>
+        type == MovementType.In || type == MovementType.Return;
+
+    private string GetMovementBadgeClass(MovementType type) => type switch
+    {
+        MovementType.In => "gs-badge--success",
+        MovementType.Return => "gs-badge--success",
+        MovementType.Out => "gs-badge--danger",
+        MovementType.Sale => "gs-badge--primary",
+        MovementType.Transfer => "gs-badge--info",
+        MovementType.Adjustment => "gs-badge--warning",
+        MovementType.Reserve => "gs-badge--info",
+        MovementType.ReleaseReservation => "gs-badge--light",
+        _ => "gs-badge--light"
+    };
+
+    private string GetMovementTypeText(MovementType type) => type switch
+    {
+        MovementType.In => L.T("stockmovements.type.in"),
+        MovementType.Out => L.T("stockmovements.type.out"),
+        MovementType.Transfer => L.T("stockmovements.type.transfer"),
+        MovementType.Adjustment => L.T("stockmovements.type.adjustment"),
+        MovementType.Return => L.T("stockmovements.type.return"),
+        MovementType.Sale => L.T("stockmovements.type.sale"),
+        MovementType.Reserve => L.T("stockmovements.type.reserve"),
+        MovementType.ReleaseReservation => L.T("stockmovements.type.releaseReservation"),
+        _ => type.ToString()
+    };
+}

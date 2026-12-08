@@ -1,0 +1,100 @@
+@inherits LayoutComponentBase
+@inject LocalizationService L
+@inject IJSRuntime JSRuntime
+@implements IDisposable
+
+@*
+    EmptyLayout — chrome-free layout used by /login and /forgot-password.
+    Phase 3-A enhancements (audit findings: H2 locale switcher, H8 theme toggle,
+    accessibility skip-link, semantic main landmark).
+*@
+
+<a class="gs-skip-link" href="#login-form">@L.T("login.skip")</a>
+
+<div class="gs-empty-layout">
+    <div class="gs-empty-layout__toolbar" role="toolbar" aria-label="@L.T("login.localeSwitcher.label")">
+        <label class="gs-empty-layout__locale">
+            <span class="gs-visually-hidden">@L.T("login.localeSwitcher.label")</span>
+            <select class="gs-empty-layout__locale-select"
+                    @onchange="OnLanguageChanged"
+                    aria-label="@L.T("login.localeSwitcher.label")">
+                @foreach (var lang in LocalizationService.SupportedLanguages)
+                {
+                    <option value="@lang" selected="@(lang == _currentLang)">
+                        @LocalizationService.GetLanguageDisplayName(lang)
+                    </option>
+                }
+            </select>
+        </label>
+        <ThemeToggle />
+    </div>
+
+    <main id="login-form" class="gs-empty-layout__main" tabindex="-1">
+        @Body
+    </main>
+</div>
+
+<div id="blazor-error-ui" class="gs-error-ui">
+    <span>@L.T("common.unexpectedError")</span>
+    <a href="" class="gs-error-ui__reload">@L.T("common.refresh")</a>
+    <button type="button" class="gs-error-ui__dismiss">
+        <CloseIcon Size="16" />
+    </button>
+</div>
+
+@code {
+    private string _currentLang = "tr";
+
+    protected override void OnInitialized()
+    {
+        _currentLang = L.CurrentLanguage;
+        L.OnLanguageChanged += HandleLangChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var saved = await JSRuntime.InvokeAsync<string>("glasstockLang.get");
+            if (!string.IsNullOrEmpty(saved) && saved != L.CurrentLanguage)
+            {
+                L.SetLanguage(saved);
+                _currentLang = saved;
+                StateHasChanged();
+            }
+        }
+        catch
+        {
+            // JS not ready — no-op; user can still pick a language from the dropdown.
+        }
+    }
+
+    private async Task OnLanguageChanged(ChangeEventArgs e)
+    {
+        var lang = e.Value?.ToString() ?? "tr";
+        if (lang == _currentLang) return;
+        _currentLang = lang;
+        L.SetLanguage(lang);
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("glasstockLang.set", lang);
+        }
+        catch
+        {
+            // JS not ready — language change still applies in-memory for this circuit.
+        }
+        StateHasChanged();
+    }
+
+    private void HandleLangChanged()
+    {
+        _currentLang = L.CurrentLanguage;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        L.OnLanguageChanged -= HandleLangChanged;
+    }
+}

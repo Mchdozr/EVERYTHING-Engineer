@@ -1,0 +1,11 @@
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize]
+
+@*
+    GÜV-13: oturum HttpOnly çerezde (BFF, Services/Bff). Bu klasördeki sayfalar HTTP seviyesinde
+    korunur: oturumsuz istek Blazor başlamadan sunucuda /login?returnUrl=… adresine yönlenir; açık
+    devrede oturum düşerse AuthorizeRouteView + RedirectToLogin aynı kuralı uygular.
+    Herkese açık sayfalar [AllowAnonymous] taşır: Login, ForgotPassword, Error, NotFound.
+    Rol/izin kontrolleri sayfa içinde (PermissionService / AuthorizeView) yapılır; çerezde yalnızca
+    oturum kimliği vardır, rol yoktur (rol öznitelikleri HTTP seviyesinde çalışmaz).
+*@

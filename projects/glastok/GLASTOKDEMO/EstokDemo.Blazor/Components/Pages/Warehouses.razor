@@ -1,0 +1,624 @@
+@page "/warehouses"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Blazor.Services
+@using EstokDemo.Shared.Services
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toast
+
+<PageTitle>@L.T("warehouses.title") - Stok Yönetim Sistemi</PageTitle>
+
+@*
+    Warehouses (canonical UI rewrite)
+    -----------------------------------------------------------------
+    Audit fixes (claudedocs/ui-audit-2026-05-11/04-list-pages.md §4):
+      H3: Add button now gated by canEditWarehouses (RBAC bypass fixed)
+      H1: Inline expanded stock panel (nested table-in-table) replaced
+          with a right-side <Drawer>; stock list lives there with its
+          own search + accessible <table>
+      H2: Client-side <Pagination> over the loaded list
+      H4: Mobile / desktop actions now share the same <Button> set via
+          ResponsiveTable's MobileCardTemplate
+      M1: ResponsiveTable provides a real <table>/<thead>/<tbody>
+      M2: Stock-panel search remains @bind:event="oninput" — operates
+          on a small client-side list (single warehouse), so debounce
+          is not needed
+*@
+
+<PageShell Title="@L.T("warehouses.title")"
+           Subtitle="@L.T("warehouses.subtitle")"
+           HeaderActions="@HeaderActionsFragment">
+
+    @if (errorMessage is not null)
+    {
+        <div class="wh-alert">
+            <AlertBox Variant="danger" Dismissible="true" OnDismiss="() => errorMessage = null">
+                <div class="gs-flex gs-align-center gs-gap-3">
+                    <span>@errorMessage</span>
+                    <Button Variant="outline" Size="sm" OnClick="LoadWarehouses">
+                        <IconLeft><RefreshIcon Size="14" /></IconLeft>
+                        <ChildContent>@L.T("common.retry")</ChildContent>
+                    </Button>
+                </div>
+            </AlertBox>
+        </div>
+    }
+
+    @* Filter bar — search input (matches Customers / Products pattern, no card wrap) *@
+    <div class="wh-filters">
+        <input type="search"
+               class="gs-input wh-filters__search"
+               placeholder="@L.T("warehouses.search.placeholder")"
+               aria-label="@L.T("warehouses.search.placeholder")"
+               @bind="searchTerm"
+               @bind:event="oninput" />
+        @if (!string.IsNullOrWhiteSpace(searchTerm))
+        {
+            <Button Variant="ghost" OnClick="ClearSearch">
+                <ChildContent>@L.T("common.clear")</ChildContent>
+            </Button>
+        }
+    </div>
+
+    <ResponsiveTable Items="PagedWarehouses"
+                     TItem="WarehouseDto"
+                     Loading="loading"
+                     RowKey="@(w => w.Id)"
+                     Title="@L.T("warehouses.tableTitle")">
+        <Columns>
+            <Column TItem="WarehouseDto"
+                    Title="@L.T("warehouses.col.code")"
+                    Width="140px">
+                <Template Context="w">
+                    <span class="wh-cell-code">@w.Code</span>
+                </Template>
+            </Column>
+            <Column TItem="WarehouseDto"
+                    Title="@L.T("warehouses.col.name")">
+                <Template Context="w">
+                    <span class="wh-cell-name">@w.Name</span>
+                </Template>
+            </Column>
+            <Column TItem="WarehouseDto"
+                    Title="@L.T("warehouses.col.address")"
+                    Hide="md">
+                <Template Context="w">
+                    <span class="wh-cell-address">@(string.IsNullOrWhiteSpace(w.Address) ? "-" : w.Address)</span>
+                </Template>
+            </Column>
+            <Column TItem="WarehouseDto"
+                    Title="@L.T("warehouses.col.status")"
+                    Width="120px">
+                <Template Context="w">
+                    @* Inactive badge: --light is the canonical variant (Customers/Categories/UserManagement/ActivityLog) *@
+                    @if (w.IsActive)
+                    {
+                        <span class="gs-badge gs-badge--success">@L.T("status.active")</span>
+                    }
+                    else
+                    {
+                        <span class="gs-badge gs-badge--light">@L.T("status.inactive")</span>
+                    }
+                </Template>
+            </Column>
+            <Column TItem="WarehouseDto"
+                    Title=""
+                    Align="right"
+                    Width="180px">
+                <Template Context="w">
+                    <div class="wh-row-actions">
+                        <Button Variant="outline" Size="sm"
+                                OnClick="() => OpenStockDrawer(w)"
+                                AriaLabel="@($"{w.Name} {L.T("warehouses.actions.viewStockTooltip")}")">
+                            <IconLeft><PackageIcon Size="14" /></IconLeft>
+                            <ChildContent>@L.T("warehouses.actions.viewStock")</ChildContent>
+                        </Button>
+                        @if (canEditWarehouses)
+                        {
+                            <Button Variant="ghost" Size="sm"
+                                    OnClick="() => EditWarehouse(w.Id)"
+                                    AriaLabel="@($"{w.Name} {L.T("common.edit")}")">
+                                <IconLeft><EditIcon Size="14" /></IconLeft>
+                                <ChildContent>@L.T("common.edit")</ChildContent>
+                            </Button>
+                        }
+                        @* Audit quick-win: silme butonu CanDeleteWarehouses'e bağlı (eskiden
+                           canEdit'e bağlıydı → silme izni olmayan kullanıcı 403 alıyordu). *@
+                        @if (canDeleteWarehouses)
+                        {
+                            <Button Variant="danger" Size="sm"
+                                    OnClick="() => RequestDelete(w)"
+                                    AriaLabel="@($"{w.Name} {L.T("common.delete")}")">
+                                <IconLeft><TrashIcon Size="14" /></IconLeft>
+                                <ChildContent>@L.T("common.delete")</ChildContent>
+                            </Button>
+                        }
+                    </div>
+                </Template>
+            </Column>
+        </Columns>
+
+        <MobileCardTemplate Context="w">
+            <div class="wh-mcard">
+                <div class="wh-mcard__head">
+                    <span class="wh-cell-name">@w.Name</span>
+                    @if (w.IsActive)
+                    {
+                        <span class="gs-badge gs-badge--success">@L.T("status.active")</span>
+                    }
+                    else
+                    {
+                        <span class="gs-badge gs-badge--light">@L.T("status.inactive")</span>
+                    }
+                </div>
+                <div class="wh-mcard__row">
+                    <span class="gs-label">@L.T("warehouses.col.code")</span>
+                    <span class="wh-cell-code">@w.Code</span>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(w.Address))
+                {
+                    <div class="wh-mcard__row">
+                        <span class="gs-label">@L.T("warehouses.col.address")</span>
+                        <span>@w.Address</span>
+                    </div>
+                }
+                <div class="wh-mcard__actions">
+                    <Button Variant="outline" Size="sm" OnClick="() => OpenStockDrawer(w)">
+                        <IconLeft><PackageIcon Size="14" /></IconLeft>
+                        <ChildContent>@L.T("warehouses.actions.viewStock")</ChildContent>
+                    </Button>
+                    @if (canEditWarehouses)
+                    {
+                        <Button Variant="ghost" Size="sm" OnClick="() => EditWarehouse(w.Id)">
+                            <IconLeft><EditIcon Size="14" /></IconLeft>
+                            <ChildContent>@L.T("common.edit")</ChildContent>
+                        </Button>
+                    }
+                    @if (canDeleteWarehouses)
+                    {
+                        <Button Variant="danger" Size="sm" OnClick="() => RequestDelete(w)">
+                            <IconLeft><TrashIcon Size="14" /></IconLeft>
+                            <ChildContent>@L.T("common.delete")</ChildContent>
+                        </Button>
+                    }
+                </div>
+            </div>
+        </MobileCardTemplate>
+
+        <EmptyTemplate>
+            @if (!string.IsNullOrWhiteSpace(searchTerm))
+            {
+                <EmptyState Title="@L.T("warehouses.empty.search.title")"
+                            Description="@L.T("warehouses.empty.search.desc")"
+                            Variant="search">
+                    <Illustration><EmptySearchIllustration /></Illustration>
+                    <PrimaryAction>
+                        <Button Variant="outline" OnClick="ClearSearch">
+                            <ChildContent>@L.T("common.clear")</ChildContent>
+                        </Button>
+                    </PrimaryAction>
+                </EmptyState>
+            }
+            else if (canEditWarehouses)
+            {
+                <EmptyState Title="@L.T("warehouses.empty.title")"
+                            Description="@L.T("warehouses.empty.desc")">
+                    <Illustration><EmptyBoxIllustration /></Illustration>
+                    <PrimaryAction>
+                        <Button Variant="primary" OnClick="AddWarehouse">
+                            <IconLeft><PlusIcon Size="14" /></IconLeft>
+                            <ChildContent>@L.T("warehouses.add")</ChildContent>
+                        </Button>
+                    </PrimaryAction>
+                </EmptyState>
+            }
+            else
+            {
+                <EmptyState Title="@L.T("warehouses.empty.title")"
+                            Description="@L.T("warehouses.empty.desc")">
+                    <Illustration><EmptyBoxIllustration /></Illustration>
+                </EmptyState>
+            }
+        </EmptyTemplate>
+    </ResponsiveTable>
+
+    @if (FilteredWarehouses.Count > 0)
+    {
+        <div class="wh-pagination">
+            <Pagination CurrentPage="currentPage"
+                        PageSize="pageSize"
+                        TotalItems="FilteredWarehouses.Count"
+                        OnPageChanged="OnPageChanged"
+                        OnPageSizeChanged="OnPageSizeChanged" />
+        </div>
+    }
+</PageShell>
+
+@* ---- Stock Drawer (replaces inline expand → no nested table-in-table) ---- *@
+<Drawer @bind-IsOpen="_stockDrawerOpen"
+        Side="right"
+        Size="lg"
+        Title="@StockDrawerTitle"
+        OnClosed="OnStockDrawerClosed">
+    <div class="wh-stock">
+        @if (_selectedWarehouse is not null)
+        {
+            <div class="wh-stock__toolbar">
+                <input type="search"
+                       class="gs-input wh-stock__search"
+                       placeholder="@L.T("warehouses.stock.search")"
+                       aria-label="@L.T("warehouses.stock.search")"
+                       @bind="_stockSearch"
+                       @bind:event="onchange"
+                       @bind:after="ResetAndLoadWarehouseStocks" />
+            </div>
+
+            @if (_stockLoading)
+            {
+                <div class="wh-stock__loading" role="status" aria-live="polite">
+                    <SkeletonLoader />
+                </div>
+            }
+            else if (_stockError is not null)
+            {
+                <AlertBox Variant="danger">@_stockError</AlertBox>
+            }
+            else if (_warehouseStocks is null || _warehouseStocks.Count == 0)
+            {
+                <EmptyState Title="@L.T("warehouses.stock.empty.title")"
+                            Description="@L.T("warehouses.stock.empty.desc")">
+                    <Illustration><EmptyBoxIllustration /></Illustration>
+                </EmptyState>
+            }
+            else
+            {
+                var visible = FilteredStock;
+                <div class="wh-stock__meta">
+                    <span class="gs-badge gs-badge--info">
+                        @($"{visible.Count} / {_warehouseStockTotal} {L.T("warehouses.stock.countSuffix")}")
+                    </span>
+                </div>
+                @if (visible.Count == 0)
+                {
+                    <EmptyState Title="@L.T("warehouses.stock.empty.search.title")"
+                                Variant="search">
+                        <Illustration><EmptySearchIllustration /></Illustration>
+                    </EmptyState>
+                }
+                else
+                {
+                    <div class="gs-table-container wh-stock__table-wrap">
+                        <table class="gs-table wh-stock__table" role="table">
+                            <caption class="wh-stock__caption">@StockDrawerTitle</caption>
+                            <thead>
+                                <tr role="row">
+                                    <th scope="col" role="columnheader">@L.T("warehouses.stock.col.code")</th>
+                                    <th scope="col" role="columnheader">@L.T("warehouses.stock.col.product")</th>
+                                    <th scope="col" role="columnheader" class="wh-stock__num">@L.T("warehouses.stock.col.qty")</th>
+                                    <th scope="col" role="columnheader" class="wh-stock__num">@L.T("warehouses.stock.col.min")</th>
+                                    <th scope="col" role="columnheader" class="wh-stock__center">@L.T("warehouses.stock.col.status")</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var s in visible)
+                                {
+                                    <tr @key="s.ProductId" role="row">
+                                        <td role="cell"><span class="wh-cell-code">@s.ProductCode</span></td>
+                                        <td role="cell">@s.ProductName</td>
+                                        <td role="cell" class="wh-stock__num"><strong>@s.Quantity.Qty()</strong></td>
+                                        <td role="cell" class="wh-stock__num wh-stock__muted">@s.MinStockLevel.Qty()</td>
+                                        <td role="cell" class="wh-stock__center">
+                                            @if (s.IsLowStock)
+                                            {
+                                                <span class="gs-badge gs-badge--danger">@L.T("warehouses.stock.lowBadge")</span>
+                                            }
+                                            else
+                                            {
+                                                <span class="gs-badge gs-badge--success">@L.T("warehouses.stock.okBadge")</span>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (_warehouseStockTotal > 0)
+                    {
+                        <Pagination CurrentPage="_warehouseStockPage"
+                                    PageSize="_warehouseStockPageSize"
+                                    TotalItems="_warehouseStockTotal"
+                                    OnPageChanged="OnWarehouseStockPageChanged"
+                                    OnPageSizeChanged="OnWarehouseStockPageSizeChanged" />
+                    }
+                }
+            }
+        }
+    </div>
+</Drawer>
+
+<ConfirmDialog @ref="_deleteConfirm"
+               Variant="danger"
+               IsProcessing="@_isDeleting" />
+
+@code {
+    // --- Permissions (RBAC fix: H3) ---
+    private bool canViewWarehouses = true;
+    private bool canEditWarehouses;
+    private bool canDeleteWarehouses;
+
+    // --- Data + UI state ---
+    private List<WarehouseDto> warehouses = new();
+    private bool loading = true;
+    private string? errorMessage;
+    private string searchTerm = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 20;
+
+    // --- Delete flow ---
+    private ConfirmDialog _deleteConfirm = default!;
+    private bool _isDeleting;
+
+    // --- Stock drawer (replaces inline expand: H1) ---
+    private bool _stockDrawerOpen;
+    private WarehouseDto? _selectedWarehouse;
+    private List<StockReportDto>? _warehouseStocks;
+    private bool _stockLoading;
+    private string? _stockError;
+    private string _stockSearch = string.Empty;
+    private int _warehouseStockPage = 1;
+    private int _warehouseStockPageSize = 20;
+    private int _warehouseStockTotal;
+
+    // --- HeaderActions slot ---
+    private RenderFragment HeaderActionsFragment => builder =>
+    {
+        if (!canEditWarehouses) return;
+        builder.OpenComponent<Button>(0);
+        builder.AddAttribute(1, "Variant", "primary");
+        builder.AddAttribute(2, "OnClick", EventCallback.Factory.Create(this, AddWarehouse));
+        builder.AddAttribute(3, "AriaLabel", L.T("warehouses.add"));
+        builder.AddAttribute(4, "Shortcut", "new");
+        builder.AddAttribute(5, "IconLeft", (RenderFragment)(b =>
+        {
+            b.OpenComponent<PlusIcon>(0);
+            b.AddAttribute(1, "Size", 16);
+            b.CloseComponent();
+        }));
+        builder.AddAttribute(6, "ChildContent", (RenderFragment)(b =>
+        {
+            b.AddContent(0, L.T("warehouses.add"));
+        }));
+        builder.CloseComponent();
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        canViewWarehouses = PermissionService.HasPermission(p => p.CanViewWarehouses);
+        canEditWarehouses = PermissionService.HasPermission(p => p.CanEditWarehouses);
+        canDeleteWarehouses = PermissionService.HasPermission(p => p.CanDeleteWarehouses);
+
+        if (!canViewWarehouses)
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadWarehouses();
+    }
+
+    private async Task LoadWarehouses()
+    {
+        try
+        {
+            loading = true;
+            errorMessage = null;
+            warehouses = await ApiService.GetWarehousesAsync() ?? new();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "warehouses.load", L.T("warehouses.load.error"));
+            warehouses = new();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    // --- Filtering + pagination (client-side) ---
+    private List<WarehouseDto> FilteredWarehouses
+    {
+        get
+        {
+            if (warehouses.Count == 0) return warehouses;
+            var q = searchTerm?.Trim();
+            if (string.IsNullOrEmpty(q)) return warehouses;
+            return warehouses.Where(w =>
+                (w.Name ?? string.Empty).Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (w.Code ?? string.Empty).Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (w.Address ?? string.Empty).Contains(q, StringComparison.OrdinalIgnoreCase)
+            ).ToList();
+        }
+    }
+
+    private List<WarehouseDto> PagedWarehouses
+    {
+        get
+        {
+            var src = FilteredWarehouses;
+            if (src.Count == 0) return src;
+            var total = src.Count;
+            var lastPage = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+            if (currentPage > lastPage) currentPage = lastPage;
+            return src.Skip((currentPage - 1) * pageSize).Take(pageSize).ToList();
+        }
+    }
+
+    private void ClearSearch()
+    {
+        searchTerm = string.Empty;
+        currentPage = 1;
+    }
+
+    private void OnPageChanged(int page)
+    {
+        currentPage = page;
+    }
+
+    private void OnPageSizeChanged(int size)
+    {
+        pageSize = size;
+        currentPage = 1;
+    }
+
+    // --- Navigation actions (gated) ---
+    private void AddWarehouse()
+    {
+        if (!canEditWarehouses) return;
+        Navigation.NavigateTo("/warehouses/new");
+    }
+
+    private void EditWarehouse(int id)
+    {
+        if (!canEditWarehouses) return;
+        Navigation.NavigateTo($"/warehouses/edit/{id}");
+    }
+
+    // --- Delete flow ---
+    private async Task RequestDelete(WarehouseDto w)
+    {
+        if (!canDeleteWarehouses) return;
+
+        var confirmed = await _deleteConfirm.ShowAsync(
+            L.T("warehouses.deleteTitle"),
+            $"'{w.Name}' {L.T("warehouses.deleteConfirm")}",
+            "danger");
+
+        if (!confirmed) return;
+
+        try
+        {
+            _isDeleting = true;
+            StateHasChanged();
+            await ApiService.DeleteWarehouseAsync(w.Id);
+            Toast?.Success(L.T("warehouses.delete.success"));
+            await LoadWarehouses();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "warehouses.delete", L.T("warehouses.deleteError"));
+        }
+        finally
+        {
+            _isDeleting = false;
+        }
+    }
+
+    // --- Stock drawer (H1 fix: replaces inline nested table) ---
+    private string StockDrawerTitle =>
+        _selectedWarehouse is null
+            ? L.T("warehouses.stock.title")
+            : $"{_selectedWarehouse.Name} - {L.T("warehouses.stock.title")}";
+
+    private async Task OpenStockDrawer(WarehouseDto w)
+    {
+        _selectedWarehouse = w;
+        _stockSearch = string.Empty;
+        _warehouseStockPage = 1;
+        _warehouseStocks = null;
+        _stockError = null;
+        _stockLoading = true;
+        _stockDrawerOpen = true;
+        StateHasChanged();
+
+        try
+        {
+            var result = await ApiService.GetStockLevelsPageAsync(
+                _warehouseStockPage,
+                _warehouseStockPageSize,
+                w.Id,
+                _stockSearch);
+            _warehouseStocks = result.Items;
+            _warehouseStockTotal = result.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            _stockError = UiErrors.Format(ex, L, "warehouses.stock", L.T("warehouses.stock.loadError"));
+            _warehouseStocks = new();
+        }
+        finally
+        {
+            _stockLoading = false;
+        }
+    }
+
+    private void OnStockDrawerClosed()
+    {
+        _selectedWarehouse = null;
+        _warehouseStocks = null;
+        _stockError = null;
+        _stockSearch = string.Empty;
+        _warehouseStockTotal = 0;
+    }
+
+    private List<StockReportDto> FilteredStock
+    {
+        get
+        {
+            if (_warehouseStocks is null || _warehouseStocks.Count == 0)
+                return new();
+            return _warehouseStocks;
+        }
+    }
+
+    private async Task ResetAndLoadWarehouseStocks()
+    {
+        _warehouseStockPage = 1;
+        await LoadWarehouseStocks();
+    }
+
+    private async Task OnWarehouseStockPageChanged(int page)
+    {
+        _warehouseStockPage = page;
+        await LoadWarehouseStocks();
+    }
+
+    private async Task OnWarehouseStockPageSizeChanged(int size)
+    {
+        _warehouseStockPageSize = size;
+        _warehouseStockPage = 1;
+        await LoadWarehouseStocks();
+    }
+
+    private async Task LoadWarehouseStocks()
+    {
+        if (_selectedWarehouse is null)
+            return;
+
+        _stockLoading = true;
+        _stockError = null;
+        try
+        {
+            var result = await ApiService.GetStockLevelsPageAsync(
+                _warehouseStockPage,
+                _warehouseStockPageSize,
+                _selectedWarehouse.Id,
+                _stockSearch);
+            _warehouseStocks = result.Items;
+            _warehouseStockTotal = result.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            _stockError = UiErrors.Format(ex, L, "warehouses.stock", L.T("warehouses.stock.loadError"));
+            _warehouseStocks = new();
+        }
+        finally
+        {
+            _stockLoading = false;
+        }
+    }
+}

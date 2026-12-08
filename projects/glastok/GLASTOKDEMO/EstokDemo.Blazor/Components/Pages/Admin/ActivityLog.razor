@@ -1,0 +1,322 @@
+@page "/admin/activity-log"
+@layout MainLayout
+@*  Rol kontrolü AuthorizeView ile Razor seviyesinde yapılır: HTTP seviyesindeki oturum
+    çerezi (GÜV-13) yalnızca oturum kimliği taşır, rol taşımaz; girişin kendisi
+    Pages/_Imports.razor'daki [Authorize] ile korunur. *@
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject ToastService Toasts
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>@L.T("activitylog.title") - Stok Yönetim Sistemi</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <NotAuthorized>
+        <PageShell Title="@L.T("activitylog.title")">
+            <DashboardCard Title="@L.T("common.error")">
+                <p class="gs-text-muted">@L.T("common.notAuthorized")</p>
+            </DashboardCard>
+        </PageShell>
+    </NotAuthorized>
+    <Authorized>
+<PageShell Title="@L.T("activitylog.title")"
+           Subtitle="@L.T("activitylog.subtitle")">
+
+    @* Filter bar *@
+    <div class="activitylog-filters">
+        <div class="activitylog-filter">
+            <label for="al-user" class="activitylog-filter__label">@L.T("activitylog.filter.user")</label>
+            <input id="al-user"
+                   class="gs-input"
+                   type="search"
+                   inputmode="search"
+                   placeholder="@L.T("activitylog.search.placeholder")"
+                   @bind="filterUsername" />
+        </div>
+        <div class="activitylog-filter">
+            <label for="al-action" class="activitylog-filter__label">@L.T("activitylog.filter.action")</label>
+            <select id="al-action" class="gs-input" @bind="filterActionType">
+                <option value="">@L.T("activitylog.filter.allActions")</option>
+                <option value="Create">@L.T("activitylog.action.create")</option>
+                <option value="Update">@L.T("activitylog.action.update")</option>
+                <option value="Delete">@L.T("activitylog.action.delete")</option>
+                <option value="Login">@L.T("activitylog.action.login")</option>
+                <option value="Logout">@L.T("activitylog.action.logout")</option>
+                <option value="FailedLogin">@L.T("activitylog.action.failedlogin")</option>
+                <option value="Import">@L.T("activitylog.action.import")</option>
+            </select>
+        </div>
+        <div class="activitylog-filter">
+            <label for="al-entity" class="activitylog-filter__label">@L.T("activitylog.filter.entity")</label>
+            <select id="al-entity" class="gs-input" @bind="filterEntityType">
+                <option value="">@L.T("activitylog.filter.allEntities")</option>
+                <option value="Product">@L.T("activitylog.entity.product")</option>
+                <option value="Category">@L.T("activitylog.entity.category")</option>
+                <option value="Warehouse">@L.T("activitylog.entity.warehouse")</option>
+                <option value="StockMovement">@L.T("activitylog.entity.stockmovement")</option>
+                <option value="SalesOrder">@L.T("activitylog.entity.salesorder")</option>
+                <option value="Invoice">@L.T("activitylog.entity.invoice")</option>
+                <option value="Customer">@L.T("activitylog.entity.customer")</option>
+                <option value="CompanyProfile">@L.T("activitylog.entity.companyprofile")</option>
+                <option value="User">@L.T("activitylog.entity.user")</option>
+            </select>
+        </div>
+        <div class="activitylog-filter">
+            <label for="al-from" class="activitylog-filter__label">@L.T("activitylog.filter.dateFrom")</label>
+            <input id="al-from" class="gs-input" type="date" @bind="filterFromDate" />
+        </div>
+        <div class="activitylog-filter">
+            <label for="al-to" class="activitylog-filter__label">@L.T("activitylog.filter.dateTo")</label>
+            <input id="al-to" class="gs-input" type="date" @bind="filterToDate" />
+        </div>
+        <div class="activitylog-filter activitylog-filter--actions">
+            <Button Variant="primary" OnClick="ApplyFilters">@L.T("activitylog.filter.apply")</Button>
+            @if (HasActiveFilter)
+            {
+                <Button Variant="ghost" OnClick="ClearFilters">@L.T("common.clear")</Button>
+            }
+        </div>
+    </div>
+
+    <ResponsiveTable Items="logs"
+                     TItem="ActivityLogDto"
+                     Loading="loading"
+                     RowKey="@(l => (object)l.Id)"
+                     SwitchAtPx="768">
+        <Columns>
+            <Column TItem="ActivityLogDto" Title="@L.T("activitylog.col.timestamp")" Width="170px">
+                <Template Context="l">
+                    <span class="activitylog-cell-date">@TurkeyTime.FormatTurkeyDateTime(l.Timestamp, "dd.MM.yyyy HH:mm:ss")</span>
+                </Template>
+            </Column>
+            <Column TItem="ActivityLogDto" Title="@L.T("activitylog.col.user")" Width="160px">
+                <Template Context="l">
+                    <span class="activitylog-user">@l.Username</span>
+                </Template>
+            </Column>
+            <Column TItem="ActivityLogDto" Title="@L.T("activitylog.col.action")" Width="160px">
+                <Template Context="l">
+                    <span class="gs-badge gs-badge--@GetActionBadgeVariant(l.ActionType)">
+                        @GetActionLabel(l.ActionType)
+                    </span>
+                </Template>
+            </Column>
+            <Column TItem="ActivityLogDto" Title="@L.T("activitylog.col.entity")" Hide="md">
+                <Template Context="l">
+                    <span class="activitylog-entity">@(GetEntityLabel(l.EntityType))</span>
+                    @if (l.EntityId.HasValue)
+                    {
+                        <span class="activitylog-entity__id">#@l.EntityId</span>
+                    }
+                </Template>
+            </Column>
+            <Column TItem="ActivityLogDto" Title="@L.T("activitylog.col.details")" Hide="lg">
+                <Template Context="l">
+                    <div class="activitylog-details">
+                        @if (!string.IsNullOrEmpty(l.EntityDescription))
+                        {
+                            <span class="activitylog-details__line">@l.EntityDescription</span>
+                        }
+                        @if (!string.IsNullOrEmpty(l.Details))
+                        {
+                            <span class="activitylog-details__line activitylog-details__extra">@l.Details</span>
+                        }
+                        @if (!string.IsNullOrEmpty(l.Reason))
+                        {
+                            <span class="activitylog-details__line activitylog-details__reason">@($"{L.T("activitylog.col.reason")}: {l.Reason}")</span>
+                        }
+                    </div>
+                </Template>
+            </Column>
+        </Columns>
+        <MobileCardTemplate Context="l">
+            <div class="activitylog-mc">
+                <div class="activitylog-mc__header">
+                    <span class="activitylog-user">@l.Username</span>
+                    <span class="gs-badge gs-badge--@GetActionBadgeVariant(l.ActionType)">@GetActionLabel(l.ActionType)</span>
+                </div>
+                <span class="activitylog-mc__time">@TurkeyTime.FormatTurkeyDateTime(l.Timestamp, "dd.MM.yyyy HH:mm:ss")</span>
+                <div class="activitylog-mc__row">
+                    <span class="activitylog-mc__label">@L.T("activitylog.col.entity"):</span>
+                    <span>
+                        @GetEntityLabel(l.EntityType)
+                        @if (l.EntityId.HasValue)
+                        {
+                            <span class="activitylog-entity__id">#@l.EntityId</span>
+                        }
+                    </span>
+                </div>
+                @if (!string.IsNullOrEmpty(l.EntityDescription))
+                {
+                    <div class="activitylog-mc__row">
+                        <span class="activitylog-mc__label">@L.T("common.description"):</span>
+                        <span>@l.EntityDescription</span>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(l.Details))
+                {
+                    <div class="activitylog-mc__row activitylog-mc__row--block">
+                        <span class="activitylog-mc__label">@L.T("activitylog.col.details"):</span>
+                        <span class="activitylog-details__extra">@l.Details</span>
+                    </div>
+                }
+                @if (!string.IsNullOrEmpty(l.Reason))
+                {
+                    <div class="activitylog-mc__row activitylog-mc__row--block">
+                        <span class="activitylog-mc__label">@L.T("activitylog.col.reason"):</span>
+                        <span class="activitylog-details__reason">@l.Reason</span>
+                    </div>
+                }
+            </div>
+        </MobileCardTemplate>
+        <EmptyTemplate>
+            <EmptyState Title="@L.T("activitylog.empty.title")"
+                        Description="@L.T("activitylog.empty.desc")"
+                        Variant="@(HasActiveFilter ? "search" : "default")">
+                <Illustration>
+                    @if (HasActiveFilter)
+                    {
+                        <EmptySearchIllustration />
+                    }
+                    else
+                    {
+                        <EmptyInboxIllustration />
+                    }
+                </Illustration>
+                <PrimaryAction>
+                    @if (HasActiveFilter)
+                    {
+                        <Button Variant="ghost" OnClick="ClearFilters">@L.T("common.clear")</Button>
+                    }
+                </PrimaryAction>
+            </EmptyState>
+        </EmptyTemplate>
+    </ResponsiveTable>
+
+    @if (!loading && totalCount > 0)
+    {
+        <Pagination CurrentPage="pageNumber"
+                    PageSize="pageSize"
+                    TotalItems="totalCount"
+                    OnPageChanged="OnPageChanged"
+                    OnPageSizeChanged="OnPageSizeChanged" />
+    }
+</PageShell>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private List<ActivityLogDto> logs = new();
+    private int totalCount;
+    private int pageNumber = 1;
+    private int pageSize = 50;
+    private bool loading = true;
+
+    private string? filterUsername;
+    private string? filterActionType;
+    private string? filterEntityType;
+    private DateTime? filterFromDate;
+    private DateTime? filterToDate;
+
+    private bool HasActiveFilter =>
+        !string.IsNullOrWhiteSpace(filterUsername)
+        || !string.IsNullOrWhiteSpace(filterActionType)
+        || !string.IsNullOrWhiteSpace(filterEntityType)
+        || filterFromDate.HasValue
+        || filterToDate.HasValue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Gate API calls at the component level so non-Admin users do not
+        // trigger an unauthorized GET /api/activity-log when they accidentally
+        // land on this route. AuthorizeView only suppresses the rendered UI;
+        // the OnInitializedAsync hook still runs for everyone.
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.IsInRole(Roles.Admin))
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadLogs();
+    }
+
+    private async Task LoadLogs()
+    {
+        loading = true;
+        try
+        {
+            var result = await ApiService.GetActivityLogAsync(
+                filterUsername, filterActionType, filterEntityType,
+                filterFromDate, filterToDate, pageNumber, pageSize);
+            logs = result.Items ?? new List<ActivityLogDto>();
+            totalCount = result.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            logs = new();
+            totalCount = 0;
+            Toasts.Error(UiErrors.Format(ex, L, "activitylog.load", L.T("activitylog.load.error")));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ApplyFilters()
+    {
+        pageNumber = 1;
+        await LoadLogs();
+    }
+
+    private async Task ClearFilters()
+    {
+        filterUsername = null;
+        filterActionType = null;
+        filterEntityType = null;
+        filterFromDate = null;
+        filterToDate = null;
+        pageNumber = 1;
+        await LoadLogs();
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        pageNumber = page;
+        await LoadLogs();
+    }
+
+    private async Task OnPageSizeChanged(int size)
+    {
+        pageSize = size;
+        pageNumber = 1;
+        await LoadLogs();
+    }
+
+    private string GetActionLabel(string actionType)
+    {
+        var key = $"activitylog.action.{actionType.ToLowerInvariant()}";
+        var translated = L.T(key);
+        return string.Equals(translated, key, StringComparison.Ordinal) ? actionType : translated;
+    }
+
+    private string GetEntityLabel(string entityType)
+    {
+        if (string.IsNullOrWhiteSpace(entityType)) return string.Empty;
+        var key = $"activitylog.entity.{entityType.ToLowerInvariant()}";
+        var translated = L.T(key);
+        return string.Equals(translated, key, StringComparison.Ordinal) ? entityType : translated;
+    }
+
+    private static string GetActionBadgeVariant(string actionType) => actionType switch
+    {
+        "Create" => "success",
+        "Update" => "primary",
+        "Delete" => "danger",
+        "Login" or "Logout" => "info",
+        "FailedLogin" => "danger",
+        "Import" or "Export" => "warning",
+        _ => "light"
+    };
+}

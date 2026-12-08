@@ -1,0 +1,23 @@
+/* ÜRN-05: kurulum sihirbazı adımları */
+.setup-steps {
+    display: grid;
+    gap: var(--gs-space-3, 0.75rem);
+    margin-top: var(--gs-space-3, 0.75rem);
+}
+
+.setup-step__head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--gs-space-3, 0.75rem);
+}
+
+.setup-step__desc {
+    margin: 0 0 var(--gs-space-3, 0.75rem);
+}
+
+.setup-step__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gs-space-2, 0.5rem);
+}

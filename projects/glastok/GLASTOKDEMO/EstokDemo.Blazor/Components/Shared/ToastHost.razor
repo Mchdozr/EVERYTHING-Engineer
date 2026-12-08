@@ -1,0 +1,50 @@
+@*
+    ToastHost — global toast container.
+
+    Mount once (e.g. in MainLayout.razor just before </main>) and subscribe to the
+    singleton-per-circuit ToastService. Renders the queue in a fixed corner.
+
+    Positioning:
+      - Desktop / tablet: top-right
+      - Mobile (<768px):  top-center, respecting safe-area-inset-top.
+    Z-index uses var(--gs-z-toast, 1200) so toasts sit above modals (1050).
+*@
+@implements IDisposable
+@inject ToastService ToastService
+
+<div class="gs-toast-host" aria-live="polite" aria-relevant="additions">
+    @foreach (var toast in ToastService.Toasts)
+    {
+        <Toast @key="toast.Id"
+               Id="@toast.Id"
+               Message="@toast.Message"
+               Variant="@toast.Variant"
+               AutoDismissMs="@toast.AutoDismissMs"
+               OnDismiss="HandleDismiss" />
+    }
+</div>
+
+@code {
+    protected override void OnInitialized()
+    {
+        ToastService.OnChange += HandleChange;
+    }
+
+    private async Task HandleDismiss(Guid id)
+    {
+        ToastService.Dismiss(id);
+        // Dismiss already invokes OnChange which calls HandleChange,
+        // but we await here to keep the UI responsive on circuits.
+        await Task.CompletedTask;
+    }
+
+    private void HandleChange()
+    {
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        ToastService.OnChange -= HandleChange;
+    }
+}

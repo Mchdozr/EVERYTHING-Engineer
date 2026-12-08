@@ -1,0 +1,513 @@
+@page "/products"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Blazor.Services
+@using EstokDemo.Shared.Services
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.WebUtilities
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject CircuitBootstrap CircuitBootstrap
+@inject ToastService Toast
+@implements IDisposable
+
+<PageTitle>@L.T("products.title") - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@L.T("products.title")" Subtitle="@L.T("products.subtitle")">
+    <HeaderActions>
+        @if (canEditProducts)
+        {
+            <Button Variant="primary"
+                    OnClick="AddProduct"
+                    AriaLabel="@L.T("products.add")"
+                    Shortcut="new">
+                <IconLeft><PlusIcon Size="14" /></IconLeft>
+                <ChildContent>@L.T("products.add")</ChildContent>
+            </Button>
+        }
+    </HeaderActions>
+    <ChildContent>
+        @if (!canViewProducts)
+        {
+            <AlertBox Variant="danger" Message="@L.T("products.permission.denied")" />
+        }
+        else
+        {
+            @* Filter row: search input + search button + clear button *@
+            <div class="products-filter" role="search">
+                <label for="products-search-input" class="visually-hidden">@L.T("products.search.placeholder")</label>
+                <div class="products-filter__search">
+                    <input id="products-search-input"
+                           type="search"
+                           class="gs-input products-filter__input"
+                           placeholder="@L.T("products.search.placeholder")"
+                           value="@searchTerm"
+                           @oninput="OnSearchInput"
+                           @onkeydown="HandleKeyDown" />
+                    <button type="button"
+                            class="products-filter__submit gs-btn gs-btn--primary gs-btn--md"
+                            @onclick="Search">
+                        @L.T("products.search.button")
+                    </button>
+                </div>
+                @if (!string.IsNullOrEmpty(searchTerm))
+                {
+                    <Button Variant="ghost" OnClick="ClearSearch" AriaLabel="@L.T("common.clear")">
+                        @L.T("common.clear")
+                    </Button>
+                }
+            </div>
+
+            @if (errorMessage != null && !loading)
+            {
+                <AlertBox Variant="danger" Title="@L.T("common.error")" Message="@errorMessage" />
+                <div class="products-retry-row">
+                    <Button Variant="outline" OnClick="@(() => LoadProducts())">
+                        @L.T("common.retry")
+                    </Button>
+                </div>
+            }
+            else
+            {
+                <ResponsiveTable TItem="ProductDto"
+                                 Items="@products.Items"
+                                 Loading="@loading"
+                                 RowKey="@(p => p.Id)"
+                                 Caption="@L.T("products.title")">
+                    <Columns>
+                        <Column TItem="ProductDto"
+                                Title="@L.T("products.col.code")"
+                                Width="110px">
+                            <Template Context="product">
+                                <span class="products-code">@product.Code</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProductDto"
+                                Title="@L.T("products.col.unit")"
+                                Hide="lg"
+                                Width="140px">
+                            <Template Context="product">
+                                @if (!string.IsNullOrEmpty(product.Barcode))
+                                {
+                                    <span class="products-barcode">@product.Barcode</span>
+                                }
+                                else
+                                {
+                                    <span class="products-empty-cell">-</span>
+                                }
+                            </Template>
+                        </Column>
+                        <Column TItem="ProductDto"
+                                Title="@L.T("products.col.name")">
+                            <Template Context="product">
+                                <strong class="products-name">@product.Name</strong>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProductDto"
+                                Title="@L.T("products.col.category")"
+                                Hide="md"
+                                Field="@(p => p.CategoryName ?? "-")" />
+                        <Column TItem="ProductDto"
+                                Title="@L.T("products.col.price")"
+                                Align="right"
+                                Width="130px">
+                            <Template Context="product">
+                                <span class="products-price">@FormatPrice(product.UnitPrice)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProductDto"
+                                Title="@L.T("products.col.stock")"
+                                Align="right"
+                                Width="120px">
+                            <Template Context="product">
+                                @RenderStockBadge(product)
+                            </Template>
+                        </Column>
+                        <Column TItem="ProductDto"
+                                Title="@L.T("products.col.status")"
+                                Hide="md"
+                                Width="100px">
+                            <Template Context="product">
+                                @* Inactive badge: --light is the canonical variant across the app *@
+                                <span class="gs-badge @(product.IsActive ? "gs-badge--success" : "gs-badge--light")">
+                                    @(product.IsActive ? L.T("common.active") : L.T("common.inactive"))
+                                </span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProductDto"
+                                Title="@L.T("common.actions")"
+                                Align="right"
+                                Width="100px">
+                            <Template Context="product">
+                                <div class="products-actions">
+                                    @if (canEditProducts)
+                                    {
+                                        <button type="button"
+                                                class="products-actions__btn gs-btn gs-btn--ghost gs-btn--sm"
+                                                @onclick="@(() => EditProduct(product.Id))"
+                                                aria-label="@string.Format(L.T("products.action.editAria"), product.Name)"
+                                                title="@L.T("common.edit")">
+                                            <EditIcon Size="16" />
+                                        </button>
+                                    }
+                                    @if (canDeleteProducts)
+                                    {
+                                        <button type="button"
+                                                class="products-actions__btn products-actions__btn--danger gs-btn gs-btn--ghost gs-btn--sm"
+                                                @onclick="@(() => DeleteProduct(product.Id))"
+                                                aria-label="@string.Format(L.T("products.action.deleteAria"), product.Name)"
+                                                title="@L.T("common.delete")">
+                                            <TrashIcon Size="16" />
+                                        </button>
+                                    }
+                                </div>
+                            </Template>
+                        </Column>
+                    </Columns>
+                    <MobileCardTemplate Context="product">
+                        <div class="products-mc__header">
+                            <strong class="products-name">@product.Name</strong>
+                            <span class="gs-badge @(product.IsActive ? "gs-badge--success" : "gs-badge--light")">
+                                @(product.IsActive ? L.T("common.active") : L.T("common.inactive"))
+                            </span>
+                        </div>
+                        <dl class="products-mc__list">
+                            <div class="products-mc__row">
+                                <dt class="products-mc__label">@L.T("products.col.code")</dt>
+                                <dd class="products-mc__value"><span class="products-code">@product.Code</span></dd>
+                            </div>
+                            @if (!string.IsNullOrEmpty(product.Barcode))
+                            {
+                                <div class="products-mc__row">
+                                    <dt class="products-mc__label">@L.T("common.barcode")</dt>
+                                    <dd class="products-mc__value"><span class="products-barcode">@product.Barcode</span></dd>
+                                </div>
+                            }
+                            <div class="products-mc__row">
+                                <dt class="products-mc__label">@L.T("products.col.category")</dt>
+                                <dd class="products-mc__value">@(product.CategoryName ?? "-")</dd>
+                            </div>
+                            <div class="products-mc__row">
+                                <dt class="products-mc__label">@L.T("products.col.price")</dt>
+                                <dd class="products-mc__value"><span class="products-price">@FormatPrice(product.UnitPrice)</span></dd>
+                            </div>
+                            <div class="products-mc__row">
+                                <dt class="products-mc__label">@L.T("products.col.stock")</dt>
+                                <dd class="products-mc__value">@RenderStockBadge(product)</dd>
+                            </div>
+                        </dl>
+                        @if (canEditProducts || canDeleteProducts)
+                        {
+                            <div class="products-mc__actions">
+                                @if (canEditProducts)
+                                {
+                                    <Button Variant="outline"
+                                            Size="sm"
+                                            OnClick="@(() => EditProduct(product.Id))">
+                                        <IconLeft><EditIcon Size="14" /></IconLeft>
+                                        <ChildContent>@L.T("common.edit")</ChildContent>
+                                    </Button>
+                                }
+                                @if (canDeleteProducts)
+                                {
+                                    <Button Variant="ghost"
+                                            Size="sm"
+                                            OnClick="@(() => DeleteProduct(product.Id))">
+                                        <IconLeft><TrashIcon Size="14" /></IconLeft>
+                                        <ChildContent>@L.T("common.delete")</ChildContent>
+                                    </Button>
+                                }
+                            </div>
+                        }
+                    </MobileCardTemplate>
+                    <EmptyTemplate>
+                        @if (!string.IsNullOrEmpty(searchTerm))
+                        {
+                            <EmptyState Title="@L.T("products.empty.search.title")"
+                                        Description="@L.T("products.empty.search.desc")"
+                                        Variant="search">
+                                <Illustration><EmptySearchIllustration /></Illustration>
+                                <PrimaryAction>
+                                    <Button Variant="outline" OnClick="ClearSearch">
+                                        @L.T("common.clear")
+                                    </Button>
+                                </PrimaryAction>
+                            </EmptyState>
+                        }
+                        else
+                        {
+                            <EmptyState Title="@L.T("products.empty.title")"
+                                        Description="@L.T("products.empty.desc")">
+                                <Illustration><EmptyBoxIllustration /></Illustration>
+                                <PrimaryAction>
+                                    @if (canEditProducts)
+                                    {
+                                        <Button Variant="primary" OnClick="AddProduct">
+                                            <IconLeft><PlusIcon Size="14" /></IconLeft>
+                                            <ChildContent>@L.T("products.add")</ChildContent>
+                                        </Button>
+                                    }
+                                </PrimaryAction>
+                            </EmptyState>
+                        }
+                    </EmptyTemplate>
+                </ResponsiveTable>
+
+                @if (!loading && products.TotalCount > 0)
+                {
+                    <Pagination CurrentPage="@currentPage"
+                                PageSize="@pageSize"
+                                TotalItems="@products.TotalCount"
+                                OnPageChanged="OnPageChanged"
+                                OnPageSizeChanged="OnPageSizeChanged" />
+                }
+            }
+        }
+    </ChildContent>
+</PageShell>
+
+<ConfirmDialog @ref="_deleteConfirm" Variant="danger" IsProcessing="@_isDeleting" />
+
+@code {
+    private PagedResultDto<ProductDto> products = new();
+    private bool loading = true;
+    private string? errorMessage;
+    private string searchTerm = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private CancellationTokenSource _cts = new();
+    private ConfirmDialog _deleteConfirm = default!;
+    private bool _isDeleting;
+    private bool filterLowStock;
+    private bool canViewProducts = true;
+    private bool canEditProducts;
+    private bool canDeleteProducts;
+    private bool _bootstrapped;
+    private bool _lastFilterLowStock;
+
+    protected override void OnParametersSet()
+    {
+        ParseFiltersFromQuery();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender && _bootstrapped)
+        {
+            if (_lastFilterLowStock != filterLowStock)
+            {
+                _lastFilterLowStock = filterLowStock;
+                await LoadProducts();
+            }
+
+            return;
+        }
+
+        if (!firstRender || _bootstrapped)
+            return;
+
+        _bootstrapped = true;
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Yield();
+            await BootstrapPageAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task BootstrapPageAsync()
+    {
+        await CircuitBootstrap.EnsureAppReadyAsync();
+        canViewProducts = PermissionService.HasPermission(p => p.CanViewProducts);
+        canEditProducts = PermissionService.HasPermission(p => p.CanEditProducts);
+        canDeleteProducts = PermissionService.HasPermission(p => p.CanDeleteProducts);
+        _lastFilterLowStock = filterLowStock;
+
+        if (!canViewProducts)
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadProducts();
+    }
+
+    private void ParseFiltersFromQuery()
+    {
+        var uri = new Uri(Navigation.Uri);
+        var query = QueryHelpers.ParseQuery(uri.Query);
+        filterLowStock = query.TryGetValue("filter", out var filterValue)
+            && filterValue.ToString().Equals("lowstock", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task LoadProducts(bool showLoadingIndicator = true)
+    {
+        try
+        {
+            if (showLoadingIndicator)
+            {
+                loading = true;
+                StateHasChanged();
+            }
+            errorMessage = null;
+
+            _cts.Cancel();
+            _cts.Dispose();
+            _cts = new CancellationTokenSource();
+
+            products = await ApiService.GetProductsAsync(currentPage, pageSize,
+                string.IsNullOrWhiteSpace(searchTerm) ? null : searchTerm, _cts.Token);
+
+            if (filterLowStock && products.Items != null)
+            {
+                var lowStockItems = products.Items.Where(p => StockThreshold.IsLow(p.StockQuantity, p.MinStockLevel)).ToList();
+                products = new PagedResultDto<ProductDto>
+                {
+                    Items = lowStockItems,
+                    TotalCount = lowStockItems.Count,
+                    PageNumber = 1,
+                    PageSize = lowStockItems.Count > 0 ? lowStockItems.Count : pageSize
+                };
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // navigation cancelled the request — ignore
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "products.load", L.T("products.load.error"));
+            products = new PagedResultDto<ProductDto>();
+        }
+        finally
+        {
+            loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? string.Empty;
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search();
+        }
+    }
+
+    private async Task Search()
+    {
+        currentPage = 1;
+        await LoadProducts();
+    }
+
+    private async Task ClearSearch()
+    {
+        if (string.IsNullOrEmpty(searchTerm))
+        {
+            return;
+        }
+        searchTerm = string.Empty;
+        currentPage = 1;
+        await LoadProducts();
+    }
+
+    private async Task OnPageChanged(int newPage)
+    {
+        if (newPage == currentPage) return;
+        currentPage = newPage;
+        await LoadProducts();
+    }
+
+    private async Task OnPageSizeChanged(int newSize)
+    {
+        if (newSize == pageSize) return;
+        pageSize = newSize;
+        currentPage = 1;
+        await LoadProducts();
+    }
+
+    private void AddProduct()
+    {
+        if (!canEditProducts) return;
+        Navigation.NavigateTo("/products/new");
+    }
+
+    private void EditProduct(int id)
+    {
+        if (!canEditProducts) return;
+        Navigation.NavigateTo($"/products/edit/{id}");
+    }
+
+    private async Task DeleteProduct(int id)
+    {
+        if (!canDeleteProducts) return;
+        var product = products.Items?.FirstOrDefault(p => p.Id == id);
+        if (product == null) return;
+
+        var message = $"'{product.Name}' {L.T("products.delete.confirm")}";
+        var confirmed = await _deleteConfirm.ShowAsync(L.T("products.delete.title"), message, "danger");
+        if (!confirmed) return;
+
+        try
+        {
+            _isDeleting = true;
+            StateHasChanged();
+            await ApiService.DeleteProductAsync(id);
+            Toast.Success(L.T("products.delete.success"));
+            await LoadProducts();
+        }
+        catch (Exception ex)
+        {
+            Toast.Error(UiErrors.Format(ex, L, "products.delete", L.T("products.delete.error")));
+        }
+        finally
+        {
+            _isDeleting = false;
+            StateHasChanged();
+        }
+    }
+
+    private string FormatPrice(decimal price)
+        => L.FormatCurrency(price);
+
+    private RenderFragment RenderStockBadge(ProductDto product) => builder =>
+    {
+        var isLow = StockThreshold.IsLow(product.StockQuantity, product.MinStockLevel);
+        var lowLabel = L.T("products.lowStock.label");
+        var ariaLabel = isLow
+            ? $"{product.StockQuantity.Qty(product.UnitSymbol)} — {lowLabel}"
+            : product.StockQuantity.ToString();
+
+        builder.OpenElement(0, "span");
+        builder.AddAttribute(1, "class", isLow ? "products-stock products-stock--low" : "products-stock");
+        builder.AddAttribute(2, "aria-label", ariaLabel);
+        if (isLow)
+        {
+            builder.OpenComponent<AlertCircleIcon>(3);
+            builder.AddAttribute(4, "Size", 14);
+            builder.CloseComponent();
+        }
+        builder.OpenElement(5, "span");
+        builder.AddAttribute(6, "class", "products-stock__value");
+        builder.AddContent(7, product.StockQuantity);
+        builder.CloseElement();
+        builder.CloseElement();
+    };
+
+    public void Dispose()
+    {
+        try
+        {
+            _cts.Cancel();
+            _cts.Dispose();
+        }
+        catch (ObjectDisposedException) { }
+    }
+}

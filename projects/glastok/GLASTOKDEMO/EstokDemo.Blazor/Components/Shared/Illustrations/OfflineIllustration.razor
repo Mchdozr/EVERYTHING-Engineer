@@ -1,0 +1,114 @@
+@*
+    OfflineIllustration — branded illustration for "no network connection" state.
+    A wifi tower with a slash through it and floating disconnected dots.
+    Industrial transmission-tower style.
+*@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@(Size * 0.75)"
+     viewBox="0 0 240 180" fill="none"
+     class="gs-illustration gs-illustration--offline @CssClass"
+     role="img"
+     aria-hidden="true">
+
+    <defs>
+        <pattern id="gs-illu-dots-offline" x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.6" fill="currentColor" opacity="0.10"/>
+        </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="240" height="180" fill="url(#gs-illu-dots-offline)"/>
+
+    @* Ground line *@
+    <line x1="20" y1="155" x2="220" y2="155"
+          stroke="currentColor" stroke-width="1.5" stroke-linecap="round"
+          opacity="0.4" stroke-dasharray="3 5"/>
+
+    @* Soft yellow glow under base *@
+    <ellipse cx="120" cy="158" rx="55" ry="4"
+             fill="var(--gs-primary)" opacity="0.18"/>
+
+    @* Wifi arc 3 (largest, outermost) — faded *@
+    <path d="M 60 75 Q 120 25 180 75"
+          stroke="currentColor" stroke-width="3"
+          stroke-linecap="round"
+          fill="none"
+          opacity="0.18"
+          stroke-dasharray="4 6"/>
+
+    @* Wifi arc 2 (mid) — faded *@
+    <path d="M 75 90 Q 120 50 165 90"
+          stroke="currentColor" stroke-width="3"
+          stroke-linecap="round"
+          fill="none"
+          opacity="0.30"/>
+
+    @* Wifi arc 1 (smallest, near antenna) — solid yellow accent *@
+    <path d="M 92 105 Q 120 80 148 105"
+          stroke="var(--gs-primary)" stroke-width="3.5"
+          stroke-linecap="round"
+          fill="none"
+          opacity="0.7"/>
+
+    @* Antenna base (point at center) *@
+    <circle cx="120" cy="115" r="5"
+            fill="var(--gs-primary)"
+            stroke="currentColor" stroke-width="2"/>
+    <circle cx="120" cy="115" r="2" fill="currentColor" opacity="0.6"/>
+
+    @* Antenna mast going down *@
+    <line x1="120" y1="120" x2="120" y2="148"
+          stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+
+    @* Mast cross-bracing *@
+    <path d="M 110 130 L 130 130 M 108 138 L 132 138"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-linecap="round" opacity="0.6"/>
+    <path d="M 110 130 L 130 138 M 130 130 L 110 138"
+          stroke="currentColor" stroke-width="1"
+          stroke-linecap="round" opacity="0.4"/>
+
+    @* Base / footing *@
+    <path d="M 100 148 L 140 148 L 145 155 L 95 155 Z"
+          stroke="currentColor" stroke-width="2"
+          stroke-linejoin="round"
+          fill="currentColor" fill-opacity="0.10"/>
+
+    @* The "no signal" slash — diagonal across the antenna *@
+    <line x1="60" y1="40" x2="180" y2="155"
+          stroke="var(--gs-bg)" stroke-width="9"
+          stroke-linecap="round"/>
+    <line x1="60" y1="40" x2="180" y2="155"
+          stroke="var(--gs-primary)" stroke-width="4"
+          stroke-linecap="round"/>
+    <line x1="60" y1="40" x2="180" y2="155"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-linecap="round" opacity="0.7"/>
+
+    @* Disconnected dots floating away *@
+    <circle cx="40" cy="55" r="2" fill="currentColor" opacity="0.4"/>
+    <circle cx="200" cy="50" r="2" fill="currentColor" opacity="0.4"/>
+    <circle cx="35" cy="100" r="1.5" fill="var(--gs-primary)" opacity="0.5"/>
+    <circle cx="205" cy="105" r="1.5" fill="var(--gs-primary)" opacity="0.5"/>
+
+    @* "X" mini icons — disconnection markers *@
+    <g opacity="0.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <line x1="50" y1="35" x2="56" y2="41"/>
+        <line x1="56" y1="35" x2="50" y2="41"/>
+    </g>
+    <g opacity="0.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+        <line x1="190" y1="30" x2="196" y2="36"/>
+        <line x1="196" y1="30" x2="190" y2="36"/>
+    </g>
+
+    @* Corner registration marks *@
+    <path d="M 8 8 L 8 16 M 8 8 L 16 8"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+    <path d="M 232 172 L 232 164 M 232 172 L 224 172"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+</svg>
+
+@code {
+    [Parameter] public int Size { get; set; } = 240;
+    [Parameter] public string? CssClass { get; set; }
+}

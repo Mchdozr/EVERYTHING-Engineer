@@ -1,0 +1,98 @@
+@* Alert notification box with variants *@
+@inject LocalizationService L
+@implements IDisposable
+
+@if (IsVisible)
+{
+    <div class="gs-alert gs-alert--@Variant @CssClass" role="alert">
+        <div class="gs-alert__icon">
+            @switch (Variant)
+            {
+                case "danger":
+                    <AlertCircleIcon Size="20" />
+                    break;
+                case "warning":
+                    <AlertTriangleIcon Size="20" />
+                    break;
+                case "success":
+                    <CheckIcon Size="20" />
+                    break;
+                default:
+                    <InfoIcon Size="20" />
+                    break;
+            }
+        </div>
+        <div class="gs-alert__content">
+            @if (!string.IsNullOrEmpty(Title))
+            {
+                <strong class="gs-alert__title">@Title</strong>
+            }
+            @if (ChildContent != null)
+            {
+                <div class="gs-alert__message">@ChildContent</div>
+            }
+            else if (!string.IsNullOrEmpty(Message))
+            {
+                <div class="gs-alert__message">@Message</div>
+            }
+        </div>
+        @if (Dismissible)
+        {
+            <button type="button" class="gs-alert__close" @onclick="Dismiss" aria-label="@L.T("common.close")">
+                <CloseIcon Size="16" />
+            </button>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Alert style variant: info, success, warning, danger</summary>
+    [Parameter] public string Variant { get; set; } = "info";
+    /// <summary>Optional title text</summary>
+    [Parameter] public string? Title { get; set; }
+    /// <summary>Message text (alternative to ChildContent)</summary>
+    [Parameter] public string? Message { get; set; }
+    /// <summary>Custom content to display in the alert</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Whether the alert can be dismissed</summary>
+    [Parameter] public bool Dismissible { get; set; } = false;
+    /// <summary>Callback when alert is dismissed</summary>
+    [Parameter] public EventCallback OnDismiss { get; set; }
+    /// <summary>Additional CSS classes</summary>
+    [Parameter] public string? CssClass { get; set; }
+    /// <summary>Auto-dismiss after specified milliseconds (0 = disabled)</summary>
+    [Parameter] public int AutoDismissMs { get; set; } = 0;
+
+    private bool IsVisible { get; set; } = true;
+    private System.Threading.Timer? _autoDismissTimer;
+
+    protected override void OnInitialized()
+    {
+        if (AutoDismissMs > 0 && Dismissible)
+        {
+            _autoDismissTimer = new System.Threading.Timer(async _ =>
+            {
+                await InvokeAsync(async () =>
+                {
+                    await Dismiss();
+                    StateHasChanged();
+                });
+            }, null, AutoDismissMs, System.Threading.Timeout.Infinite);
+        }
+    }
+
+    private async Task Dismiss()
+    {
+        IsVisible = false;
+        _autoDismissTimer?.Dispose();
+        if (OnDismiss.HasDelegate)
+        {
+            await OnDismiss.InvokeAsync();
+        }
+    }
+
+    public void Dispose()
+    {
+        _autoDismissTimer?.Dispose();
+    }
+}

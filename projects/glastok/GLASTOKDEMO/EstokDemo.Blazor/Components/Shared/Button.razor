@@ -1,0 +1,87 @@
+@* Action button with variants and states *@
+
+@if (!string.IsNullOrEmpty(Tooltip))
+{
+    <Tooltip Text="@Tooltip" Placement="@TooltipPlacement">
+        @RenderButton
+    </Tooltip>
+}
+else
+{
+    @RenderButton
+}
+
+@code {
+    /// <summary>Content to display inside button</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Button style variant: primary, secondary, outline, ghost, danger, success</summary>
+    [Parameter] public string Variant { get; set; } = "primary";
+    /// <summary>Button size: sm, md, lg</summary>
+    [Parameter] public string Size { get; set; } = "md";
+    /// <summary>HTML button type: button, submit, reset</summary>
+    [Parameter] public string Type { get; set; } = "button";
+    /// <summary>Whether the button is disabled</summary>
+    [Parameter] public bool Disabled { get; set; } = false;
+    /// <summary>Whether to show loading spinner</summary>
+    [Parameter] public bool Loading { get; set; } = false;
+    /// <summary>Whether button should take full width</summary>
+    [Parameter] public bool FullWidth { get; set; } = false;
+    /// <summary>Icon to display on the left side</summary>
+    [Parameter] public RenderFragment? IconLeft { get; set; }
+    /// <summary>Icon to display on the right side</summary>
+    [Parameter] public RenderFragment? IconRight { get; set; }
+    /// <summary>Click event callback</summary>
+    [Parameter] public EventCallback OnClick { get; set; }
+    /// <summary>Additional CSS classes</summary>
+    [Parameter] public string? CssClass { get; set; }
+    /// <summary>Accessibility label for screen readers</summary>
+    [Parameter] public string? AriaLabel { get; set; }
+    /// <summary>
+    /// Optional tooltip text. When set, the button is wrapped in a <Tooltip>
+    /// so desktop hover/keyboard-focus reveals the label. Leave null/empty to
+    /// render a plain button (backwards compatible).
+    /// </summary>
+    [Parameter] public string? Tooltip { get; set; }
+    /// <summary>Tooltip placement when Tooltip is set. Default "top".</summary>
+    [Parameter] public string TooltipPlacement { get; set; } = "top";
+    /// <summary>
+    /// Tags this button as a keyboard-shortcut target. The value is
+    /// emitted as `data-shortcut="…"` on the rendered &lt;button&gt; so
+    /// keyboard-shortcuts.js can find it. Use "new" on the page-level
+    /// "Add" button so the global `n` shortcut triggers it.
+    /// </summary>
+    [Parameter] public string? Shortcut { get; set; }
+
+    private RenderFragment RenderButton => __builder =>
+    {
+        <button type="@Type"
+                class="gs-btn gs-btn--@Variant gs-btn--@Size @(FullWidth ? "gs-btn--full" : "") @(Loading ? "gs-btn--loading" : "") @CssClass"
+                disabled="@(Disabled || Loading)"
+                aria-busy="@(Loading ? "true" : null)"
+                aria-label="@AriaLabel"
+                data-shortcut="@Shortcut"
+                @onclick="HandleClick">
+            @if (Loading)
+            {
+                <span class="gs-btn__spinner"></span>
+            }
+            @if (IconLeft != null && !Loading)
+            {
+                <span class="gs-btn__icon gs-btn__icon--left">@IconLeft</span>
+            }
+            <span class="gs-btn__text">@ChildContent</span>
+            @if (IconRight != null && !Loading)
+            {
+                <span class="gs-btn__icon gs-btn__icon--right">@IconRight</span>
+            }
+        </button>
+    };
+
+    private async Task HandleClick()
+    {
+        if (!Disabled && !Loading && OnClick.HasDelegate)
+        {
+            await OnClick.InvokeAsync();
+        }
+    }
+}

@@ -1,0 +1,119 @@
+@*
+    KeyboardShortcutsModal — help panel listing every global keyboard
+    shortcut. Rendered (closed) by <KeyboardShortcuts />.
+
+    Usage: parent component holds a @ref to this modal and calls
+    ShowAsync() / HideAsync(). The drawer manages its own scroll-lock,
+    focus trap and Escape dismissal via Drawer.razor.
+*@
+
+@inject LocalizationService L
+
+<Drawer @bind-IsOpen="_isOpen"
+        Side="right"
+        Size="md"
+        Title="@L.T("shortcuts.title")">
+    <div class="gs-shortcuts-help">
+        @foreach (var group in Groups)
+        {
+            <section class="gs-shortcuts-help__group">
+                <h3 class="gs-shortcuts-help__group-title">@L.T(group.TitleKey)</h3>
+                <dl class="gs-shortcuts-help__list">
+                    @foreach (var item in group.Items)
+                    {
+                        <div class="gs-shortcuts-help__row">
+                            <dt class="gs-shortcuts-help__keys">
+                                @RenderKeys(item.Keys)
+                            </dt>
+                            <dd class="gs-shortcuts-help__desc">@L.T(item.LabelKey)</dd>
+                        </div>
+                    }
+                </dl>
+            </section>
+        }
+        <p class="gs-shortcuts-help__hint">@L.T("shortcuts.hint")</p>
+    </div>
+</Drawer>
+
+@code {
+    private bool _isOpen;
+
+    public Task ShowAsync()
+    {
+        _isOpen = true;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    public Task HideAsync()
+    {
+        _isOpen = false;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    public Task ToggleAsync()
+    {
+        _isOpen = !_isOpen;
+        StateHasChanged();
+        return Task.CompletedTask;
+    }
+
+    private record ShortcutItem(string LabelKey, string[] Keys);
+    private record ShortcutGroup(string TitleKey, ShortcutItem[] Items);
+
+    /// <summary>
+    /// All shortcuts grouped by category. Keys use a tiny DSL:
+    ///   "Ctrl"        — modifier chip (auto Cmd on macOS via CSS class)
+    ///   "K"           — single key
+    ///   "+"           — combo separator (rendered as " + ")
+    ///   " "           — sequence separator (rendered as " then ")
+    /// </summary>
+    private static readonly ShortcutGroup[] Groups = new[]
+    {
+        new ShortcutGroup("shortcuts.group.global", new[]
+        {
+            new ShortcutItem("shortcuts.search",   new[] { "Ctrl", "+", "K" }),
+            new ShortcutItem("shortcuts.help",     new[] { "?" }),
+            new ShortcutItem("shortcuts.close",    new[] { "Esc" }),
+        }),
+        new ShortcutGroup("shortcuts.group.navigation", new[]
+        {
+            new ShortcutItem("shortcuts.goTo.home",       new[] { "G", " ", "H" }),
+            new ShortcutItem("shortcuts.goTo.customers",  new[] { "G", " ", "C" }),
+            new ShortcutItem("shortcuts.goTo.products",   new[] { "G", " ", "P" }),
+            new ShortcutItem("shortcuts.goTo.salesOrders",new[] { "G", " ", "S" }),
+            new ShortcutItem("shortcuts.goTo.invoices",   new[] { "G", " ", "I" }),
+            new ShortcutItem("shortcuts.goTo.warehouses", new[] { "G", " ", "W" }),
+        }),
+        new ShortcutGroup("shortcuts.group.actions", new[]
+        {
+            new ShortcutItem("shortcuts.new",  new[] { "N" }),
+        }),
+        new ShortcutGroup("shortcuts.group.forms", new[]
+        {
+            new ShortcutItem("shortcuts.save",   new[] { "Ctrl", "+", "S" }),
+            new ShortcutItem("shortcuts.cancel", new[] { "Esc" }),
+        }),
+    };
+
+    private RenderFragment RenderKeys(string[] keys) => __builder =>
+    {
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var k = keys[i];
+            if (k == "+")
+            {
+                <span class="gs-shortcuts-help__sep" aria-hidden="true">+</span>
+            }
+            else if (k == " ")
+            {
+                <span class="gs-shortcuts-help__sep gs-shortcuts-help__sep--then" aria-hidden="true">@L.T("shortcuts.sequenceThen")</span>
+            }
+            else
+            {
+                <kbd class="gs-kbd @(k == "Ctrl" ? "gs-kbd--mod" : "")">@k</kbd>
+            }
+        }
+    };
+}

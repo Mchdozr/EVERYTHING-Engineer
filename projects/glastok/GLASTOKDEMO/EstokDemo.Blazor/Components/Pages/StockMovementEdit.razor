@@ -1,0 +1,850 @@
+@page "/stock-movements/new"
+@page "/stock-movements/transfer"
+@page "/stock-movements/count"
+@page "/stock-movements/edit/{Id:int}"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Core.Entities
+@using EstokDemo.Shared.DTOs
+@using EstokDemo.Shared.Services
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.WebUtilities
+@using System.Text
+@using System.Text.Json
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject ToastService Toasts
+@inject PermissionService PermissionService
+@implements IDisposable
+
+<PageTitle>@PageHeaderTitle</PageTitle>
+
+<PageShell Title="@PageHeaderTitle"
+           Subtitle="@PageHeaderSubtitle"
+           BreadcrumbItems="@_crumbs"
+           HeaderActions="@_headerActions">
+
+    @if (loading)
+    {
+        @* Canonical skeleton loader (replaces inline spinner block) *@
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="5" Columns="2" />
+        </DashboardCard>
+    }
+    else
+    {
+        @if (errorMessage != null)
+        {
+            <AlertBox Variant="danger" Dismissible="true">@errorMessage</AlertBox>
+        }
+
+        @if (!isEditMode && warehouses != null && !warehouses.Any())
+        {
+            <AlertBox Variant="warning" CssClass="stockmovementedit__alert">
+                <div class="gs-flex gs-align-center gs-gap-2">
+                    <AlertTriangleIcon Size="16" />
+                    <span>@L.T("movementEdit.noWarehouse")</span>
+                </div>
+            </AlertBox>
+        }
+
+        @* UI-04: yetkisiz kullanıcıda EditContext oluşturulmaz; form render edilirse
+           "EditForm requires ... EditContext" ile devre çöküyordu. Yalnızca hata mesajı gösterilir. *@
+        @if (_editContext != null)
+        {
+            <DashboardCard Title="@L.T("movementEdit.formTitle")">
+                <ChildContent>
+                    <EditForm EditContext="@_editContext" OnValidSubmit="@HandleSubmit" FormName="StockMovementForm">
+                        <DataAnnotationsValidator />
+
+                        @* ========== SECTION 1 — PRODUCT & WAREHOUSE ========== *@
+                        <section aria-labelledby="stockmovementedit-section-product" class="stockmovementedit__section">
+                            <h2 id="stockmovementedit-section-product" class="stockmovementedit__section-title">
+                                @L.T("stockmovementedit.section.product.refined")
+                            </h2>
+
+                            <div class="gs-form-grid">
+                                <FormField Label="@L.T("stockmovementedit.field.barcodeOrProduct")"
+                                           Required="@(!isEditMode)"
+                                           HelpText="@(!isEditMode ? L.T("stockmovementedit.field.barcodeOrProduct.help") : null)">
+                                    @if (isEditMode)
+                                    {
+                                        <input type="text"
+                                               class="gs-input"
+                                               value="@(existingMovement?.ProductName ?? string.Empty)"
+                                               disabled
+                                               aria-readonly="true" />
+                                    }
+                                    else
+                                    {
+                                        <SearchableSelect TItem="ProductDto"
+                                                          Items="products"
+                                                          SearchItems="SearchProductsAsync"
+                                                          SelectedItem="@SelectedProduct"
+                                                          SelectedItemChanged="@OnProductSelected"
+                                                          DisplayText="@(p => $"{p.Name} ({p.Code}){(string.IsNullOrEmpty(p.Barcode) ? string.Empty : $" • {p.Barcode}")}")"
+                                                          ItemValue="@(p => p.Id)"
+                                                          Placeholder="@L.T("stockmovementedit.product.placeholder")" />
+                                        <ValidationMessage For="@(() => movement.ProductId)" class="gs-validation-message" />
+
+                                        @if (loadingStock)
+                                        {
+                                            <div class="stockmovementedit__stock-loading">
+                                                <span class="gs-mini-spinner"></span>
+                                                <span class="gs-text-muted">@L.T("movementEdit.stockLoading")</span>
+                                            </div>
+                                        }
+                                        else if (productStockLevels != null && productStockLevels.Any())
+                                        {
+                                            <div class="stockmovementedit__stock-info">
+                                                <div class="stockmovementedit__stock-info-header">
+                                                    <WarehouseIcon Size="14" Color="var(--gs-text-muted)" />
+                                                    <span>@L.T("movementEdit.currentStock")</span>
+                                                </div>
+                                                @foreach (var stock in productStockLevels)
+                                                {
+                                                    <div class="stockmovementedit__stock-info-row">
+                                                        <span class="stockmovementedit__stock-info-warehouse">@stock.WarehouseName</span>
+                                                        <Badge Text="@($"{stock.Quantity.Qty()} {SelectedUnitSymbol}")"
+                                                               Variant="@(stock.IsLowStock ? "warning" : "success")"
+                                                               Size="sm" />
+                                                    </div>
+                                                }
+                                            </div>
+                                        }
+                                        else if (movement.ProductId > 0 && productStockLevels != null && !productStockLevels.Any())
+                                        {
+                                            <div class="stockmovementedit__stock-info">
+                                                <span class="gs-text-muted">@L.T("movementEdit.noStockRecord")</span>
+                                            </div>
+                                        }
+                                    }
+                                </FormField>
+
+                                <FormField Label="@(movement.MovementType == MovementType.Transfer ? L.T("movementEdit.sourceWarehouse") : L.T("home.warehouse"))"
+                                           Required="@(!isEditMode)"
+                                           HelpText="@(isEditMode ? null : L.T("stockmovementedit.help.warehouse"))">
+                                    @if (isEditMode)
+                                    {
+                                        <input type="text"
+                                               class="gs-input"
+                                               value="@(existingMovement?.WarehouseName ?? string.Empty)"
+                                               disabled
+                                               aria-readonly="true" />
+                                    }
+                                    else if (warehouses == null || !warehouses.Any())
+                                    {
+                                        <InputSelect @bind-Value="movement.WarehouseId" class="gs-select" disabled>
+                                            <option value="0">@L.T("movementEdit.warehouseNotFound")</option>
+                                        </InputSelect>
+                                    }
+                                    else
+                                    {
+                                        <InputSelect @bind-Value="movement.WarehouseId" @bind-Value:after="OnWarehouseChanged" class="gs-select">
+                                            <option value="0" disabled>@L.T("stockmovementedit.warehouse.placeholder")</option>
+                                            @foreach (var warehouse in warehouses)
+                                            {
+                                                <option value="@warehouse.Id">@warehouse.Name</option>
+                                            }
+                                        </InputSelect>
+                                        <ValidationMessage For="@(() => movement.WarehouseId)" class="gs-validation-message" />
+                                    }
+                                </FormField>
+
+                                @* UI-21: depolar arası transfer — hedef depo. *@
+                                @if (!isEditMode && movement.MovementType == MovementType.Transfer)
+                                {
+                                    <FormField Label="@L.T("movementEdit.destinationWarehouse")"
+                                               Required="true"
+                                               HelpText="@L.T("movementEdit.destinationWarehouse.help")">
+                                        <InputSelect @bind-Value="movement.DestinationWarehouseId" class="gs-select">
+                                            <option value="">@L.T("movementEdit.destinationWarehouse.placeholder")</option>
+                                            @foreach (var warehouse in (warehouses ?? new()).Where(w => w.Id != movement.WarehouseId))
+                                            {
+                                                <option value="@warehouse.Id">@warehouse.Name</option>
+                                            }
+                                        </InputSelect>
+                                    </FormField>
+                                }
+                            </div>
+                        </section>
+
+                        @* ========== SECTION 2 — MOVEMENT DETAILS ========== *@
+                        <section aria-labelledby="stockmovementedit-section-movement" class="stockmovementedit__section">
+                            <h2 id="stockmovementedit-section-movement" class="stockmovementedit__section-title">
+                                @L.T("stockmovementedit.section.movement.refined")
+                            </h2>
+
+                            <div class="gs-form-grid">
+                                <FormField Label="@L.T("movements.movementType")"
+                                           Required="@(!isEditMode)"
+                                           HelpText="@(isEditMode ? null : L.T("stockmovementedit.help.movementType"))">
+                                    @if (isEditMode)
+                                    {
+                                        <input type="text"
+                                               class="gs-input"
+                                               value="@(existingMovement != null ? GetMovementTypeText(existingMovement.MovementType) : string.Empty)"
+                                               disabled
+                                               aria-readonly="true" />
+                                    }
+                                    else
+                                    {
+                                        <InputSelect @bind-Value="movement.MovementType" @bind-Value:after="OnMovementTypeChanged" class="gs-select">
+                                            @foreach (var mt in EditableMovementTypes)
+                                            {
+                                                <option value="@mt">@GetMovementTypeText(mt)</option>
+                                            }
+                                        </InputSelect>
+                                        <ValidationMessage For="@(() => movement.MovementType)" class="gs-validation-message" />
+                                    }
+                                </FormField>
+
+                                <FormField Label="@($"{(IsCount ? L.T("movementEdit.countedQuantity") : L.T("common.quantity"))} ({SelectedUnitSymbol})")"
+                                           Required="@(!isEditMode)"
+                                           HelpText="@(isEditMode ? null : IsCount ? L.T("movementEdit.countedQuantity.help") : L.T("stockmovementedit.help.quantity"))">
+                                    @if (isEditMode)
+                                    {
+                                        <input type="text"
+                                               class="gs-input"
+                                               value="@(existingMovement is null ? string.Empty : existingMovement.Quantity.Qty(existingMovement.UnitSymbol))"
+                                               disabled
+                                               aria-readonly="true" />
+                                    }
+                                    else
+                                    {
+                                        <InputNumber @bind-Value="movement.Quantity"
+                                                     class="gs-input"
+                                                     min="@(IsCount ? "0" : QuantityStep)"
+                                                     step="@QuantityStep"
+                                                     inputmode="@(SelectedProduct?.UnitDecimals > 0 ? "decimal" : "numeric")"
+                                                     placeholder="@L.T("stockmovementedit.placeholder.quantity")" />
+                                        <ValidationMessage For="@(() => movement.Quantity)" class="gs-validation-message" />
+                                        <div class="stockmovementedit__movement-indicator">
+                                            @if (movement.MovementType == MovementType.In)
+                                            {
+                                                <Badge Text="@L.T("movementEdit.stockIncrease")" Variant="success" Size="sm">
+                                                    <Icon><TrendUpIcon Size="12" /></Icon>
+                                                </Badge>
+                                            }
+                                            else if (movement.MovementType == MovementType.Out)
+                                            {
+                                                <Badge Text="@L.T("movementEdit.stockDecrease")" Variant="danger" Size="sm">
+                                                    <Icon><TrendDownIcon Size="12" /></Icon>
+                                                </Badge>
+                                            }
+                                            else if (movement.MovementType == MovementType.Transfer && SelectedLevel != null)
+                                            {
+                                                <span class="gs-text-muted">@string.Format(L.T("movementEdit.transfer.available"), SelectedLevel.AvailableQuantity.Qty(SelectedUnitSymbol))</span>
+                                            }
+                                        </div>
+                                        @if (IsCount && movement.ProductId > 0 && movement.WarehouseId > 0 && productStockLevels != null)
+                                        {
+                                            @* UI-21 / FON-14: sayım özeti; rezervin altındaki sayım da kaydedilir. *@
+                                            <div class="stockmovementedit__count-summary gs-text-muted">
+                                                @string.Format(L.T("movementEdit.count.summary"), SystemQuantity.Qty(), ReservedQuantity.Qty(), movement.Quantity.Qty(), CountDifference.ToString("+0.###;-0.###;0"))
+                                            </div>
+                                            @if (CountShortage > 0)
+                                            {
+                                                <AlertBox Variant="warning">@string.Format(L.T("movementEdit.count.shortage"), ReservedQuantity.Qty(), CountShortage.Qty())</AlertBox>
+                                            }
+                                            @if (CountMatchesSystem)
+                                            {
+                                                <AlertBox Variant="info">@L.T("movementEdit.count.noDifference")</AlertBox>
+                                            }
+                                        }
+                                    }
+                                </FormField>
+                            </div>
+                        </section>
+
+                        @* ========== SECTION 3 — NOTES ========== *@
+                        <section aria-labelledby="stockmovementedit-section-notes" class="stockmovementedit__section">
+                            <h2 id="stockmovementedit-section-notes" class="stockmovementedit__section-title">
+                                @L.T("stockmovementedit.section.notes.refined")
+                            </h2>
+
+                            <FormField Label="@L.T("movements.notes")"
+                                       HelpText="@L.T("stockmovementedit.help.notes")">
+                                <InputTextArea @bind-Value="movement.Notes"
+                                               class="gs-input gs-textarea"
+                                               rows="3"
+                                               inputmode="text"
+                                               placeholder="@L.T("stockmovementedit.placeholder.notes.refined")" />
+                                <ValidationMessage For="@(() => movement.Notes)" class="gs-validation-message" />
+                            </FormField>
+                        </section>
+
+                        <div class="gs-form-actions stockmovementedit__actions">
+                            <Button Type="button" Variant="outline" OnClick="HandleCancel">
+                                <IconLeft><CloseIcon Size="18" /></IconLeft>
+                                <ChildContent>@L.T("common.cancel")</ChildContent>
+                            </Button>
+                            <Button Type="submit" Variant="primary" Loading="@saving" Disabled="@((!isEditMode && (warehouses == null || !warehouses.Any())) || CountMatchesSystem)">
+                                <IconLeft><SaveIcon Size="18" /></IconLeft>
+                                <ChildContent>@(isEditMode ? L.T("stockmovementedit.submit.update") : L.T("stockmovementedit.submit.create"))</ChildContent>
+                            </Button>
+                        </div>
+                    </EditForm>
+                </ChildContent>
+            </DashboardCard>
+        }
+    }
+</PageShell>
+
+<ConfirmDialog @ref="_confirmDialog" />
+<ConfirmDialog @ref="_dirtyConfirm"
+               Variant="default"
+               ConfirmText="@L.T("stockmovementedit.dirty.discard")"
+               CancelText="@L.T("common.cancel")" />
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private bool isEditMode => Id.HasValue;
+    private CreateStockMovementDto movement = new();
+    private StockMovementDto? existingMovement;
+    private List<ProductDto> products = new();
+    private List<WarehouseDto> warehouses = new();
+    private bool loading = true;
+    private bool saving = false;
+    private string? errorMessage;
+    private bool canCreateStockMovement = false;
+    private bool canViewStockMovement = false;
+    private bool permissionsLoaded = false;
+
+    // Stock levels for selected product (display-only sidebar info)
+    private List<ProductStockLevelDto>? productStockLevels;
+    private bool loadingStock = false;
+
+    // Confirmation dialogs (canonical ConfirmDialog replacing legacy ConfirmationModal)
+    private ConfirmDialog? _confirmDialog;
+    private ConfirmDialog? _dirtyConfirm;
+
+    // Edit-context / dirty tracking
+    private EditContext? _editContext;
+    private string _initialState = string.Empty;
+    private bool _isDirty = false;
+
+    private const string ListRoute = "/stock-movements";
+
+    private List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+
+    private string PageHeaderTitle => isEditMode
+        ? L.T("stockmovementedit.title.editNotes")
+        : movement.MovementType switch
+        {
+            MovementType.Transfer => L.T("movementEdit.transferTitle"),
+            MovementType.Adjustment => L.T("movementEdit.countTitle"),
+            _ => L.T("movementEdit.newTitle")
+        };
+
+    private string PageHeaderSubtitle => isEditMode
+        ? L.T("stockmovementedit.subtitle.editNotes")
+        : movement.MovementType switch
+        {
+            MovementType.Transfer => L.T("movementEdit.transferSubtitle"),
+            MovementType.Adjustment => L.T("movementEdit.countSubtitle"),
+            _ => L.T("movementEdit.newSubtitle")
+        };
+
+    // UI-21: sayım (Adjustment) için seçili depodaki sistem miktarı, rezerve ve fark.
+    private bool IsCount => !isEditMode && movement.MovementType == MovementType.Adjustment;
+    private ProductStockLevelDto? SelectedLevel =>
+        productStockLevels?.FirstOrDefault(s => s.WarehouseId == movement.WarehouseId);
+    private decimal SystemQuantity => SelectedLevel?.Quantity ?? 0;
+    private decimal ReservedQuantity => SelectedLevel?.ReservedQuantity ?? 0;
+    private decimal CountDifference => movement.Quantity - SystemQuantity;
+    private decimal CountShortage => Math.Max(0, ReservedQuantity - movement.Quantity);
+    // Sayılan = sistemdeki: kaydedilecek fark yok (API "Stok zaten belirtilen değerde" döner).
+    private bool CountMatchesSystem =>
+        IsCount && movement.ProductId > 0 && movement.WarehouseId > 0 && productStockLevels != null && CountDifference == 0;
+
+    private RenderFragment _headerActions => @<text>
+        <Button Variant="ghost" OnClick="HandleCancel" AriaLabel="@L.T("common.back")">
+            <IconLeft><ChevronIcon Size="18" Direction="left" /></IconLeft>
+            <ChildContent>@L.T("common.back")</ChildContent>
+        </Button>
+    </text>;
+
+    /// <summary>
+    /// Movement types that the user is allowed to create from this editor
+    /// (UI-21: Transfer with a destination warehouse, Adjustment = stock count).
+    /// Sale, Reserve and ReleaseReservation are system-generated by the invoice /
+    /// order flows and must not be picked manually.
+    /// </summary>
+    private static readonly MovementType[] EditableMovementTypes = new[]
+    {
+        MovementType.In,
+        MovementType.Out,
+        MovementType.Transfer,
+        MovementType.Adjustment,
+        MovementType.Return
+    };
+
+    private ProductDto? SelectedProduct =>
+        products.FirstOrDefault(p => p.Id == movement.ProductId);
+    // FON-18: seçili ürünün birimi (miktar alanı, özet ve onay metni).
+    private string SelectedUnitSymbol => SelectedProduct?.UnitSymbol ?? L.T("common.piece");
+    private string QuantityStep => Quantities.Step(SelectedProduct?.UnitDecimals ?? 0);
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Use the canonical PermissionService so the cache stays consistent
+        // with the rest of the app. The previous implementation deserialized
+        // the JWT "permissions" claim inline (LoadPermissionsAsync), which
+        // bypassed the PermissionService cache and meant that any later token
+        // refresh published by AuthenticationStateChanged was ignored here.
+        await PermissionService.InitializeAsync();
+        canViewStockMovement = PermissionService.HasPermission(p => p.CanViewStockMovements);
+        canCreateStockMovement = PermissionService.HasPermission(p => p.CanCreateStockMovements);
+        permissionsLoaded = true;
+
+        if (!canViewStockMovement)
+        {
+            errorMessage = L.T("stockmovementedit.noPermission.view");
+            loading = false;
+            return;
+        }
+
+        if (!isEditMode && !canCreateStockMovement)
+        {
+            errorMessage = L.T("stockmovementedit.noPermission.create");
+            loading = false;
+            return;
+        }
+
+        BuildBreadcrumbs();
+        await LoadData();
+        InitializeEditContext();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!permissionsLoaded)
+        {
+            return;
+        }
+
+        if (isEditMode && existingMovement == null)
+        {
+            await LoadExistingMovement();
+            // Refresh dirty baseline once notes are loaded
+            InitializeEditContext();
+        }
+    }
+
+    private void BuildBreadcrumbs()
+    {
+        _crumbs = new List<Breadcrumb.BreadcrumbItem>
+        {
+            new(L.T("stockmovementedit.crumb.home"), "/"),
+            new(L.T("stockmovementedit.crumb.stockmovements"), ListRoute),
+            new(isEditMode ? L.T("stockmovementedit.crumb.editNotes") : L.T("stockmovementedit.crumb.new"))
+        };
+    }
+
+    private void InitializeEditContext()
+    {
+        if (_editContext != null)
+        {
+            _editContext.OnFieldChanged -= OnFieldChanged;
+        }
+        _editContext = new EditContext(movement);
+        _initialState = SerializeModel();
+        _isDirty = false;
+        _editContext.OnFieldChanged += OnFieldChanged;
+    }
+
+    private void OnFieldChanged(object? sender, FieldChangedEventArgs e)
+    {
+        _isDirty = SerializeModel() != _initialState;
+    }
+
+    private string SerializeModel() =>
+        JsonSerializer.Serialize(movement);
+
+    private async Task LoadExistingMovement()
+    {
+        if (!Id.HasValue) return;
+
+        try
+        {
+            loading = true;
+            existingMovement = await ApiService.GetStockMovementAsync(Id.Value);
+            if (existingMovement != null)
+            {
+                movement.Notes = existingMovement.Notes;
+            }
+            else
+            {
+                errorMessage = L.T("movementEdit.notFound");
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "stockmovementedit.load", L.T("common.error").TrimEnd(' ', ':'));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            loading = true;
+            errorMessage = null;
+
+            var warehousesTask = ApiService.GetWarehousesAsync();
+
+            warehouses = await warehousesTask;
+
+            if (!isEditMode)
+            {
+                // Sane defaults for create flow only. UI-21: /stock-movements/transfer ve /count
+                // ekranları hareket tipini önceden seçer.
+                var path = Navigation.ToAbsoluteUri(Navigation.Uri).AbsolutePath.TrimEnd('/');
+                movement.MovementType = path.EndsWith("/transfer", StringComparison.OrdinalIgnoreCase)
+                    ? MovementType.Transfer
+                    : path.EndsWith("/count", StringComparison.OrdinalIgnoreCase)
+                        ? MovementType.Adjustment
+                        : MovementType.In;
+                movement.Quantity = movement.MovementType == MovementType.Adjustment ? 0 : 1;
+                movement.WarehouseId = 0; // force user to acknowledge placeholder
+
+                // Smart default: when only one warehouse exists, pre-select it.
+                // With multiple warehouses we leave the choice to the user
+                // (mass-assignment defence + audit clarity).
+                if (warehouses.Count == 1)
+                {
+                    movement.WarehouseId = warehouses[0].Id;
+                }
+
+                await ApplyQueryStringParametersAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "stockmovementedit.load", L.T("common.error").TrimEnd(' ', ':'));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task ApplyQueryStringParametersAsync()
+    {
+        try
+        {
+            var uri = Navigation.ToAbsoluteUri(Navigation.Uri);
+            var queryParams = QueryHelpers.ParseQuery(uri.Query);
+
+            if (queryParams.TryGetValue("productId", out var productIdValue) &&
+                int.TryParse(productIdValue, out var productId) &&
+                productId > 0)
+            {
+                var selected = await ApiService.GetProductAsync(productId);
+                if (selected != null)
+                    products.Add(selected);
+                movement.ProductId = productId;
+                _ = LoadStockLevelsAsync(productId);
+            }
+
+            if (queryParams.TryGetValue("warehouseId", out var warehouseIdValue) &&
+                int.TryParse(warehouseIdValue, out var warehouseId) &&
+                warehouseId > 0 &&
+                warehouses.Any(w => w.Id == warehouseId))
+            {
+                movement.WarehouseId = warehouseId;
+            }
+
+            if (queryParams.TryGetValue("quantity", out var quantityValue) &&
+                decimal.TryParse(quantityValue, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var quantity) &&
+                quantity > 0)
+            {
+                movement.Quantity = quantity;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "stockmovementedit.param", L.T("movementEdit.paramError"));
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        try
+        {
+            errorMessage = null;
+
+            if (!isEditMode && !canCreateStockMovement)
+            {
+                errorMessage = L.T("stockmovementedit.noPermission.create");
+                return;
+            }
+
+            if (isEditMode)
+            {
+                // Edit mode — only Notes are mutable; no confirmation needed
+                saving = true;
+                var updateDto = new UpdateStockMovementDto
+                {
+                    Notes = movement.Notes
+                };
+                await ApiService.UpdateStockMovementAsync(Id!.Value, updateDto);
+                Toasts.Success(L.T("stockmovementedit.success.update"));
+                _isDirty = false;
+                Navigation.NavigateTo(ListRoute);
+                return;
+            }
+
+            // Create flow — extra defensive validation before async confirm
+            if (movement.WarehouseId == 0)
+            {
+                errorMessage = L.T("movementEdit.selectWarehouse");
+                return;
+            }
+
+            if (movement.ProductId == 0)
+            {
+                errorMessage = L.T("movementEdit.selectProduct2");
+                return;
+            }
+
+            if (movement.MovementType == MovementType.Transfer)
+            {
+                if (movement.DestinationWarehouseId is not int destination || destination == movement.WarehouseId)
+                {
+                    errorMessage = L.T("movementEdit.selectDestination");
+                    return;
+                }
+            }
+            else
+            {
+                movement.DestinationWarehouseId = null;
+            }
+
+            if (CountMatchesSystem)
+            {
+                errorMessage = L.T("movementEdit.count.noDifference");
+                return;
+            }
+
+            // Show confirmation dialog (canonical ConfirmDialog).
+            // Use danger variant for any movement that decreases stock to mirror real-world risk.
+            var movementTypeText = GetMovementTypeText(movement.MovementType);
+            var confirmMessage = BuildConfirmationMessage();
+            var confirmVariant = movement.MovementType is MovementType.Out or MovementType.Adjustment
+                ? "danger"
+                : "default";
+
+            var confirmed = _confirmDialog != null && await _confirmDialog.ShowAsync(
+                $"{movementTypeText} {L.T("movementEdit.confirmTitle")}",
+                confirmMessage,
+                confirmVariant);
+
+            if (confirmed)
+            {
+                saving = true;
+                StateHasChanged();
+                await ApiService.CreateStockMovementAsync(movement);
+                Toasts.Success(L.T("stockmovementedit.success.create"));
+                _isDirty = false;
+                Navigation.NavigateTo(ListRoute);
+            }
+        }
+        catch (HttpRequestException httpEx)
+        {
+            errorMessage = $"{L.T("movementEdit.saveError")} {httpEx.Message}";
+            if (httpEx.Data.Contains("ResponseBody"))
+            {
+                errorMessage += $" | {httpEx.Data["ResponseBody"]}";
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "stockmovementedit.save", L.T("movementEdit.saveError"));
+            if (ex.InnerException != null)
+            {
+                errorMessage += $" | {ex.InnerException.Message}";
+            }
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        if (!_isDirty)
+        {
+            Navigation.NavigateTo(ListRoute);
+            return;
+        }
+
+        if (_dirtyConfirm == null)
+        {
+            Navigation.NavigateTo(ListRoute);
+            return;
+        }
+
+        var ok = await _dirtyConfirm.ShowAsync(
+            L.T("stockmovementedit.dirty.title"),
+            L.T("stockmovementedit.dirty.message"));
+
+        if (ok)
+        {
+            _isDirty = false;
+            Navigation.NavigateTo(ListRoute);
+        }
+    }
+
+    private async Task OnProductSelected(ProductDto? product)
+    {
+        if (product != null && products.All(p => p.Id != product.Id))
+            products.Add(product);
+        movement.ProductId = product?.Id ?? 0;
+        // Notify EditContext so dirty tracking sees the change.
+        _editContext?.NotifyFieldChanged(FieldIdentifier.Create(() => movement.ProductId));
+        await LoadStockLevelsAsync(movement.ProductId);
+        PrefillCountedQuantity();
+    }
+
+    private void OnWarehouseChanged()
+    {
+        if (movement.DestinationWarehouseId == movement.WarehouseId)
+            movement.DestinationWarehouseId = null;
+        PrefillCountedQuantity();
+    }
+
+    private void OnMovementTypeChanged()
+    {
+        if (movement.MovementType != MovementType.Transfer)
+            movement.DestinationWarehouseId = null;
+        if (movement.MovementType == MovementType.Adjustment)
+            PrefillCountedQuantity();
+        else if (movement.Quantity < 1)
+            movement.Quantity = 1;
+    }
+
+    // Sayımda alan sistem miktarıyla başlar; kullanıcı yalnızca farklı saydığı miktarı yazar.
+    private void PrefillCountedQuantity()
+    {
+        if (IsCount && movement.ProductId > 0 && movement.WarehouseId > 0)
+            movement.Quantity = SystemQuantity;
+    }
+
+    private async Task<IEnumerable<ProductDto>> SearchProductsAsync(
+        string term,
+        CancellationToken cancellationToken)
+        => await ApiService.SearchProductsAsync(term, 30, cancellationToken);
+
+    private async Task LoadStockLevelsAsync(int productId)
+    {
+        if (productId <= 0)
+        {
+            productStockLevels = null;
+            return;
+        }
+
+        loadingStock = true;
+        StateHasChanged();
+        try
+        {
+            productStockLevels = await ApiService.GetProductStockLevelsAsync(productId);
+        }
+        catch
+        {
+            productStockLevels = new List<ProductStockLevelDto>();
+        }
+        finally
+        {
+            loadingStock = false;
+            StateHasChanged();
+        }
+    }
+
+    private string GetMovementTypeText(MovementType type) => type switch
+    {
+        MovementType.In => L.T("stockmovementedit.type.in"),
+        MovementType.Out => L.T("stockmovementedit.type.out"),
+        MovementType.Transfer => L.T("stockmovements.type.transfer"),
+        MovementType.Adjustment => L.T("stockmovements.type.adjustment"),
+        MovementType.Return => L.T("stockmovements.type.return"),
+        MovementType.Sale => L.T("stockmovements.type.sale"),
+        MovementType.Reserve => L.T("stockmovements.type.reserve"),
+        MovementType.ReleaseReservation => L.T("stockmovements.type.releaseReservation"),
+        _ => type.ToString()
+    };
+
+    private string BuildConfirmationMessage()
+    {
+        var product = products.FirstOrDefault(p => p.Id == movement.ProductId);
+        var warehouse = warehouses.FirstOrDefault(w => w.Id == movement.WarehouseId);
+        var movementTypeText = GetMovementTypeText(movement.MovementType);
+
+        var sb = new StringBuilder();
+        sb.AppendLine(L.T("movementEdit.confirmDesc"));
+        sb.AppendLine();
+        sb.AppendLine($"{L.T("movementEdit.operationType")} {movementTypeText}");
+        sb.AppendLine($"{L.T("movementEdit.productLabel")} {product?.Name} ({product?.Code})");
+        sb.AppendLine($"{(IsCount ? L.T("movementEdit.countedQuantity") + ":" : L.T("movementEdit.quantityLabel"))} {movement.Quantity.Qty()} {SelectedUnitSymbol}");
+        sb.AppendLine($"{L.T("movementEdit.warehouseLabel")} {warehouse?.Name}");
+        if (movement.MovementType == MovementType.Transfer)
+        {
+            var destination = warehouses.FirstOrDefault(w => w.Id == movement.DestinationWarehouseId);
+            sb.AppendLine($"{L.T("movementEdit.destinationWarehouse")}: {destination?.Name}");
+        }
+
+        if (!string.IsNullOrEmpty(movement.Notes))
+        {
+            sb.AppendLine($"{L.T("movementEdit.noteLabel")} {movement.Notes}");
+        }
+
+        sb.AppendLine();
+
+        var currentStock = productStockLevels?.FirstOrDefault(s => s.WarehouseId == movement.WarehouseId)?.Quantity ?? 0;
+
+        if (IsCount)
+        {
+            sb.AppendLine(string.Format(L.T("movementEdit.count.summary"), SystemQuantity.Qty(), ReservedQuantity.Qty(),
+                movement.Quantity.Qty(), CountDifference.ToString("+0.###;-0.###;0")));
+            if (CountShortage > 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine(string.Format(L.T("movementEdit.count.shortage"), ReservedQuantity.Qty(), CountShortage.Qty()));
+            }
+        }
+        else if (movement.MovementType == MovementType.Out || movement.MovementType == MovementType.Transfer)
+        {
+            var newStock = currentStock - movement.Quantity;
+            sb.AppendLine($"{L.T("movementEdit.currentStockLabel")} {currentStock.Qty()} {L.T("movementEdit.newStock")} {newStock.Qty()} {SelectedUnitSymbol}");
+            if (newStock < 0)
+            {
+                sb.AppendLine();
+                sb.AppendLine(L.T("movementEdit.negativeWarning"));
+            }
+        }
+        else if (movement.MovementType == MovementType.In)
+        {
+            var newStock = currentStock + movement.Quantity;
+            sb.AppendLine($"{L.T("movementEdit.currentStockLabel")} {currentStock.Qty()} {L.T("movementEdit.newStock")} {newStock.Qty()} {SelectedUnitSymbol}");
+        }
+
+        return sb.ToString();
+    }
+
+    public void Dispose()
+    {
+        if (_editContext != null)
+        {
+            _editContext.OnFieldChanged -= OnFieldChanged;
+        }
+    }
+}

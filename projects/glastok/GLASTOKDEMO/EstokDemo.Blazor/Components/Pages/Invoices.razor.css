@@ -1,0 +1,132 @@
+/* =============================================================
+   Invoices.razor — scoped styles for the canonical-pattern
+   migration (Phase 2). Tokens only — no raw colours/sizes.
+   ============================================================= */
+
+/* Filter bar — labelled status select + clear action */
+.invoices-filters {
+    display: flex;
+    gap: var(--gs-space-3);
+    align-items: flex-end;
+    margin-bottom: var(--gs-space-4);
+    flex-wrap: wrap;
+}
+
+.invoices-filters__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    min-width: 200px;
+}
+
+.invoices-filters__label {
+    font-size: var(--gs-text-xs);
+    font-weight: 600;
+    color: var(--gs-text-secondary);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.invoices-filters__select {
+    min-width: 200px;
+}
+
+/* Brand monospace treatment for invoice number — replaces inline font-family */
+.invoices-number {
+    font-family:
+        "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-weight: 700;
+    color: var(--gs-primary);
+}
+
+/* Total cell uses the design-system primary tint to scan quickly */
+.invoices-total {
+    font-variant-numeric: tabular-nums;
+    color: var(--gs-text-primary);
+    white-space: nowrap;
+}
+
+/* Muted secondary text (warehouse name) */
+.invoices-muted {
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+/* Desktop row actions: tight icon-button cluster */
+.invoices-actions {
+    display: inline-flex;
+    gap: var(--gs-space-1);
+    justify-content: flex-end;
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+/* Mobile card — stacked layout, header -> meta -> footer */
+.invoices-mc {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-3);
+    padding: var(--gs-space-2) 0;
+}
+
+.invoices-mc__main {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.invoices-mc__meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+.invoices-mc__meta strong {
+    color: var(--gs-text-primary);
+    font-weight: 600;
+    margin-right: var(--gs-space-1);
+}
+
+.invoices-mc__footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--gs-space-3);
+    padding-top: var(--gs-space-2);
+    border-top: 1px solid var(--gs-border);
+    flex-wrap: wrap;
+}
+
+.invoices-mc__actions {
+    display: inline-flex;
+    gap: var(--gs-space-2);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+/* On very small screens stack the filter row full-width
+   so the select does not collide with the clear button. */
+@media (max-width: 480px) {
+    .invoices-filters {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .invoices-filters__field,
+    .invoices-filters__select {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .invoices-mc__footer {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .invoices-mc__actions {
+        justify-content: stretch;
+    }
+}

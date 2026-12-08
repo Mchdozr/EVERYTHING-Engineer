@@ -1,0 +1,127 @@
+# ÖNEMLİ: Sadece EstokDemo projelerini ekle, diğer her şeyi hariç tut
+# Tüm klasörleri hariç tut
+/*
+# Sonra GLASTOKDEMO klasörünü ve EstokDemo projelerini dahil et
+!GLASTOKDEMO/
+GLASTOKDEMO/*
+!GLASTOKDEMO/EstokDemo.API/
+!GLASTOKDEMO/EstokDemo.Blazor/
+!GLASTOKDEMO/EstokDemo.Core/
+!GLASTOKDEMO/EstokDemo.Infrastructure/
+!GLASTOKDEMO/EstokDemo.Shared/
+!GLASTOKDEMO/EstokDemo.Application/
+!GLASTOKDEMO/EstokDemo.Tests.Unit/
+!GLASTOKDEMO/tests/
+!GLASTOKDEMO/test-raporlari/
+!GLASTOKDEMO/claudedocs/
+!GLASTOKDEMO/scripts/
+!GLASTOKDEMO/docker-compose.prod.yml
+!GLASTOKDEMO/docker-compose.customer.yml
+!GLASTOKDEMO/Caddyfile
+!GLASTOKDEMO/DEPLOY.md
+!GLASTOKDEMO/.env.example
+!GLASTOKDEMO/docker-compose.yml
+!GLASTOKDEMO/.editorconfig
+!GLASTOKDEMO/.env.example
+!GLASTOKDEMO/.gitignore
+!GLASTOKDEMO/.dockerignore
+!EstokDemo.sln
+!.gitignore
+!README.md
+!AGENTS.md
+!.github/
+!.github/workflows/
+!.github/workflows/dotnet-ci.yml
+!.github/workflows/deploy-production.yml
+!.github/workflows/bootstrap-plesk-migrate.yml
+!.github/workflows/performance.yml
+!GITHUB_YUKLEME.md
+!GITHUB_PUSH_KOMUTLARI.txt
+
+# EstokDemo projeleri içinde de gereksiz dosyaları hariç tut
+## .NET
+**/bin/
+**/obj/
+*.user
+*.suo
+*.cache
+*.dll
+*.exe
+*.pdb
+*.log
+*.vs/
+.vs/
+
+## Build results
+**/[Dd]ebug/
+**/[Rr]elease/
+**/x64/
+**/x86/
+**/[Bb]in/
+**/[Oo]bj/
+**/[Ll]og/
+
+## Visual Studio
+**/.vs/
+**/*.user
+**/*.suo
+**/*.userosscache
+**/*.sln.docstates
+
+## Rider
+**/.idea/
+**/*.sln.iml
+
+## Database
+**/*.mdf
+**/*.ldf
+**/*.db
+**/*.sqlite
+EstokDemoDb.mdf
+EstokDemoDb_log.ldf
+
+## App settings (gizli bilgiler içerebilir)
+**/appsettings.Development.json
+**/appsettings.Production.json
+
+## launchSettings.json may contain dev secrets in environmentVariables — never commit
+**/Properties/launchSettings.json
+
+## NuGet
+**/*.nupkg
+**/*.snupkg
+**/packages/*
+!**/packages/build/
+**/*.nuget.props
+**/*.nuget.targets
+**/project.lock.json
+**/project.fragment.lock.json
+**/artifacts/
+
+## Node
+**/node_modules/
+**/npm-debug.log
+**/yarn-error.log
+
+## OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+## Temporary files
+*.tmp
+*.temp
+*~
+
+## Production secrets — .env.production HIC commit edilmez (secret rotasyonu icin .env.example ornek olsun yeter).
+GLASTOKDEMO/.env
+GLASTOKDEMO/.env.production
+GLASTOKDEMO/.env.local
+GLASTOKDEMO/.env.*.local
+## ÜRN-06: müşteri kurulumları (customers/<müşteri>/.env sırları, yedekler) — HİÇ commit edilmez.
+GLASTOKDEMO/customers/
+!GLASTOKDEMO/.env.example
+
+## Backups
+GLASTOKDEMO/backups/
+

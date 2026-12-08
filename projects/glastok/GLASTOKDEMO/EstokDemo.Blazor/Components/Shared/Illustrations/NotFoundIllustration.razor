@@ -1,0 +1,126 @@
+@*
+    NotFoundIllustration — branded illustration for 404 / not found pages.
+    A blueprint map with route lines, an X marking a "lost location", and a
+    small compass detail. Industrial map / shipping route aesthetic.
+
+    Used by NotFound.razor.
+*@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@(Size * 0.75)"
+     viewBox="0 0 240 180" fill="none"
+     class="gs-illustration gs-illustration--not-found @CssClass"
+     role="img"
+     aria-hidden="true">
+
+    <defs>
+        <pattern id="gs-illu-grid-404" x="0" y="0" width="12" height="12" patternUnits="userSpaceOnUse">
+            <path d="M 12 0 L 0 0 0 12" stroke="currentColor" stroke-width="0.5" opacity="0.18" fill="none"/>
+        </pattern>
+    </defs>
+
+    @* Map background card *@
+    <rect x="20" y="25" width="200" height="130" rx="4"
+          stroke="currentColor" stroke-width="2"
+          fill="url(#gs-illu-grid-404)"
+          stroke-linejoin="round"/>
+
+    @* Map fold line (subtle) *@
+    <line x1="120" y1="25" x2="120" y2="155"
+          stroke="currentColor" stroke-width="1"
+          opacity="0.2" stroke-dasharray="2 4"/>
+    <line x1="20" y1="90" x2="220" y2="90"
+          stroke="currentColor" stroke-width="1"
+          opacity="0.2" stroke-dasharray="2 4"/>
+
+    @* Route line — winding through the map *@
+    <path d="M 40 60 Q 65 50 85 70 Q 105 90 130 75 Q 155 60 175 85"
+          stroke="var(--gs-primary)" stroke-width="2.5"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="none"
+          opacity="0.7"
+          stroke-dasharray="4 4"/>
+
+    @* Start point (origin marker) *@
+    <circle cx="40" cy="60" r="4"
+            stroke="currentColor" stroke-width="1.5"
+            fill="var(--gs-primary)" fill-opacity="0.6"/>
+
+    @* Mid waypoints *@
+    <circle cx="85" cy="70" r="2.5" fill="currentColor" opacity="0.5"/>
+    <circle cx="130" cy="75" r="2.5" fill="currentColor" opacity="0.5"/>
+
+    @* "Lost location" — X mark with circle *@
+    <circle cx="175" cy="85" r="14"
+            stroke="currentColor" stroke-width="2"
+            fill="var(--gs-bg)"/>
+    <circle cx="175" cy="85" r="14"
+            stroke="var(--gs-primary)" stroke-width="2"
+            fill="none"
+            stroke-dasharray="2 2"
+            opacity="0.7"/>
+
+    @* X (the "you are not here" mark) *@
+    <line x1="168" y1="78" x2="182" y2="92"
+          stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+    <line x1="182" y1="78" x2="168" y2="92"
+          stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+
+    @* "?" mark above the X *@
+    <text x="175" y="60" text-anchor="middle"
+          font-family="var(--gs-font-heading, Space Grotesk, sans-serif)"
+          font-size="16" font-weight="700"
+          fill="var(--gs-primary)"
+          opacity="0.85">?</text>
+
+    @* Compass rose (bottom-left detail) *@
+    <g transform="translate(55 130)">
+        <circle cx="0" cy="0" r="14"
+                stroke="currentColor" stroke-width="1.5"
+                fill="currentColor" fill-opacity="0.04"/>
+        @* N pointer (yellow) *@
+        <path d="M 0 -10 L 3 0 L 0 -2 L -3 0 Z"
+              fill="var(--gs-primary)"
+              stroke="currentColor" stroke-width="1"
+              stroke-linejoin="round"/>
+        @* S pointer *@
+        <path d="M 0 10 L 3 0 L 0 2 L -3 0 Z"
+              fill="currentColor" fill-opacity="0.4"
+              stroke="currentColor" stroke-width="1"
+              stroke-linejoin="round"/>
+        @* N label *@
+        <text x="0" y="-15" text-anchor="middle"
+              font-family="var(--gs-font-mono, monospace)"
+              font-size="6" font-weight="700"
+              fill="currentColor" opacity="0.7">N</text>
+    </g>
+
+    @* Map decorative dots (cities / waypoints) *@
+    <circle cx="60" cy="115" r="1.5" fill="currentColor" opacity="0.4"/>
+    <circle cx="100" cy="125" r="1.5" fill="currentColor" opacity="0.4"/>
+    <circle cx="155" cy="125" r="1.5" fill="currentColor" opacity="0.4"/>
+    <circle cx="190" cy="135" r="1.5" fill="currentColor" opacity="0.4"/>
+
+    @* Map title bar *@
+    <rect x="35" y="35" width="50" height="5"
+          rx="1" fill="currentColor" opacity="0.18"/>
+
+    @* Scale bar (bottom-right) *@
+    <g transform="translate(160 140)">
+        <line x1="0" y1="0" x2="40" y2="0" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+        <line x1="0" y1="-2" x2="0" y2="2" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+        <line x1="20" y1="-2" x2="20" y2="2" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+        <line x1="40" y1="-2" x2="40" y2="2" stroke="currentColor" stroke-width="1.5" opacity="0.5"/>
+    </g>
+
+    @* Corner registration marks *@
+    <path d="M 6 6 L 6 14 M 6 6 L 14 6"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+    <path d="M 234 174 L 234 166 M 234 174 L 226 174"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+</svg>
+
+@code {
+    [Parameter] public int Size { get; set; } = 240;
+    [Parameter] public string? CssClass { get; set; }
+}

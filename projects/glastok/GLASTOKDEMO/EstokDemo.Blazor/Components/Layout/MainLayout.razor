@@ -1,0 +1,373 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject IJSRuntime JSRuntime
+@inject AuthService AuthService
+@inject LocalizationService L
+@inject AuthenticationStateProvider AuthStateProvider
+@inject CircuitBootstrap CircuitBootstrap
+@inject PermissionService PermissionService
+@inject NavigationManager Navigation
+@inject ApiService ApiService
+@inject BusinessSettingsLoader BusinessSettings
+
+@if (!_shellReady)
+{
+    <div class="gs-auth-boot" aria-busy="true" aria-live="polite">
+        <div class="gs-spinner" aria-hidden="true"></div>
+    </div>
+}
+else
+{
+<a class="gs-skip-link" href="#main-content">@L.T("topbar.skipToMain")</a>
+
+<div class="gs-layout" @onclick="CloseAllDropdowns">
+    <aside class="gs-sidebar" id="sidebar">
+        <NavMenu />
+    </aside>
+
+    <div class="gs-sidebar-backdrop" id="sidebar-backdrop" @onclick="CloseDrawer"></div>
+
+    <div class="gs-main">
+        <header class="gs-topbar" aria-label="@L.T("topbar.ariaLabel")">
+            <div class="gs-topbar__left">
+                <button type="button"
+                        class="gs-menu-toggle gs-menu-toggle--mobile"
+                        id="menu-toggle"
+                        @onclick="ToggleDrawer"
+                        @onclick:stopPropagation="true"
+                        aria-label="@L.T("topbar.menuToggle")"
+                        title="@L.T("topbar.menuToggle")"
+                        aria-expanded="@(_drawerOpen ? "true" : "false")"
+                        aria-controls="sidebar-nav">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="4" x2="20" y1="12" y2="12"/>
+                        <line x1="4" x2="20" y1="6" y2="6"/>
+                        <line x1="4" x2="20" y1="18" y2="18"/>
+                    </svg>
+                </button>
+                <button type="button" class="gs-topbar__collapse-btn" @onclick="ToggleCollapse" aria-label="@L.T("topbar.sidebarToggle")" title="@L.T("topbar.sidebarToggle")">
+                    <svg class="gs-topbar__collapse-icon" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect width="18" height="18" x="3" y="3" rx="2"/>
+                        <path d="M9 3v18"/>
+                        <path d="m14 9 3 3-3 3"/>
+                    </svg>
+                </button>
+            </div>
+
+            <div class="gs-topbar__center">
+                <span class="gs-topbar__title">@GetTopbarTitle()</span>
+            </div>
+
+            <div class="gs-topbar__right">
+                <!-- Search -->
+                <div class="gs-topbar__dropdown-wrapper">
+                    <button type="button" class="gs-topbar__icon-btn" @onclick="ToggleSearch" @onclick:stopPropagation="true" aria-label="@L.T("topbar.search")" title="@L.T("topbar.search")">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/>
+                            <path d="m21 21-4.3-4.3"/>
+                        </svg>
+                    </button>
+                    <SearchDropdown IsVisible="@searchOpen" OnClose="CloseSearch" />
+                </div>
+
+                <!-- Theme Toggle -->
+                <ThemeToggle />
+
+                <!-- Notifications -->
+                <div class="gs-topbar__dropdown-wrapper">
+                    <button type="button" class="gs-topbar__icon-btn" @onclick="ToggleNotifications" @onclick:stopPropagation="true" aria-label="@L.T("topbar.notifications")" title="@L.T("topbar.notifications")">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                        </svg>
+                        @if (unreadNotificationCount > 0)
+                        {
+                            <span class="gs-notification-badge">@(unreadNotificationCount > 99 ? "99+" : unreadNotificationCount.ToString())</span>
+                        }
+                    </button>
+                    <NotificationDropdown IsVisible="@notificationsOpen" OnClose="CloseNotifications" OnCountChanged="UpdateNotificationCount" />
+                </div>
+            </div>
+        </header>
+
+        <main id="main-content" class="gs-content" tabindex="-1">
+            @Body
+            <ToastHost />
+            <SessionExpiryWarning />
+            <KeyboardShortcuts OnOpenSearchRequested="OpenSearchFromShortcut" />
+        </main>
+    </div>
+</div>
+
+<div id="blazor-error-ui" class="gs-error-ui">
+    <span>@L.T("common.unexpectedError")</span>
+    <a href="" class="gs-error-ui__reload">@L.T("common.refresh")</a>
+    <button type="button" class="gs-error-ui__dismiss">
+        <CloseIcon Size="16" />
+    </button>
+</div>
+}
+
+@code {
+    private bool _shellReady;
+    private bool _authInitialized = false;
+    private bool searchOpen = false;
+    private bool notificationsOpen = false;
+    private int unreadNotificationCount = 0;
+    private bool isAdminUser;
+    private bool isSalesUser;
+    private bool _drawerOpen = false;
+    private string _currentPageTitle = string.Empty;
+
+    /// <summary>
+    /// Pragmatic route → page-title lookup. Will be replaced by a PageTitleState
+    /// cascading parameter in Phase 3 once every page uses PageShell.
+    /// </summary>
+    private static readonly Dictionary<string, string> RouteTitles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["/"] = "nav.home",
+        ["/products"] = "nav.products",
+        ["/categories"] = "nav.categories",
+        ["/warehouses"] = "nav.warehouses",
+        ["/stock-movements"] = "nav.stockMovements",
+        ["/stock-report"] = "nav.stockReport",
+        ["/advanced-reports"] = "nav.advancedReports",
+        ["/customers"] = "nav.customers",
+        ["/sales-orders"] = "nav.salesOrders",
+        ["/quick-sale"] = "nav.quickSale",
+        ["/invoices"] = "nav.invoices",
+        ["/settings"] = "nav.settings",
+        ["/menu-settings"] = "nav.settings",
+        ["/telegram-settings"] = "nav.settings",
+        ["/profile"] = "nav.settings",
+        ["/company-profile"] = "nav.settings",
+        ["/einvoice"] = "nav.invoices",
+        ["/admin/import"] = "nav.import",
+        ["/admin/product-file-import"] = "nav.productFileImport",
+        ["/admin/users"] = "nav.users",
+        ["/admin/activity-log"] = "nav.activityLog",
+        ["/login"] = "topbar.title",
+    };
+
+    protected override void OnInitialized()
+    {
+        Navigation.LocationChanged += OnLocationChanged;
+        UpdatePageTitle();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_authInitialized)
+        {
+            _authInitialized = true;
+            try
+            {
+                await CircuitBootstrap.EnsureAppReadyAsync();
+                var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+
+                if (auth.User.Identity?.IsAuthenticated != true)
+                {
+                    var relative = Navigation.ToBaseRelativePath(Navigation.Uri);
+                    if (!relative.StartsWith("login", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var returnUrl = Uri.EscapeDataString(Navigation.ToAbsoluteUri(Navigation.Uri).PathAndQuery);
+                        var loginUrl = $"/login?returnUrl={returnUrl}";
+                        Navigation.NavigateTo(loginUrl, forceLoad: true);
+                        return;
+                    }
+                }
+
+                // ÜRN-04: saat dilimi, KDV seti ve para birimi sayfalar çizilmeden uygulanır.
+                if (auth.User.Identity?.IsAuthenticated == true)
+                    await BusinessSettings.EnsureAppliedAsync(ApiService);
+
+                _shellReady = true;
+                StateHasChanged();
+
+                await LoadUserRoleFlagsAsync();
+                L.OnLanguageChanged += StateHasChanged;
+                _ = InvokeAsync(async () =>
+                {
+                    try
+                    {
+                        var savedLang = await JSRuntime.InvokeAsync<string>("glasstockLang.get");
+                        if (!string.IsNullOrEmpty(savedLang)) L.InitLanguage(savedLang);
+                        StateHasChanged();
+                    }
+                    catch (Microsoft.JSInterop.JSDisconnectedException) { }
+                });
+            }
+            catch (Microsoft.JSInterop.JSDisconnectedException) { }
+            catch (TaskCanceledException) { }
+            catch (Microsoft.AspNetCore.Components.NavigationException) { }
+        }
+    }
+
+    private async Task ToggleCollapse()
+    {
+        await JSRuntime.InvokeVoidAsync("glasstockSidebar.toggleCollapse");
+    }
+
+    /// <summary>
+    /// Toggle the mobile/tablet drawer. State is tracked in C# so the
+    /// hamburger button can expose `aria-expanded`. JS handles scroll-lock,
+    /// inert siblings, focus trap and Escape via glasstockSidebar.toggle.
+    /// </summary>
+    private async Task ToggleDrawer()
+    {
+        _drawerOpen = !_drawerOpen;
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("glasstockSidebar.toggle", _drawerOpen);
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException) { /* circuit gone */ }
+    }
+
+    private async Task CloseDrawer()
+    {
+        if (!_drawerOpen) return;
+        _drawerOpen = false;
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("glasstockSidebar.close");
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException) { /* circuit gone */ }
+    }
+
+    private void ToggleSearch()
+    {
+        notificationsOpen = false;
+        searchOpen = !searchOpen;
+    }
+
+    private void CloseSearch()
+    {
+        searchOpen = false;
+    }
+
+    /// <summary>
+    /// Invoked by &lt;KeyboardShortcuts /&gt; when the user presses
+    /// Ctrl/Cmd+K. Opens (does not toggle) the search dropdown so the
+    /// shortcut is always idempotent. The Blazor child component
+    /// handles focusing the input via JS once we re-render.
+    /// </summary>
+    private void OpenSearchFromShortcut()
+    {
+        notificationsOpen = false;
+        searchOpen = true;
+    }
+
+    private void ToggleNotifications()
+    {
+        searchOpen = false;
+        notificationsOpen = !notificationsOpen;
+    }
+
+    private void CloseNotifications()
+    {
+        notificationsOpen = false;
+    }
+
+    private void CloseAllDropdowns()
+    {
+        if (!searchOpen && !notificationsOpen) return;
+        searchOpen = false;
+        notificationsOpen = false;
+    }
+
+    private void UpdateNotificationCount(int count)
+    {
+        unreadNotificationCount = count;
+        StateHasChanged();
+    }
+
+    private async Task LoadUserRoleFlagsAsync()
+    {
+        try
+        {
+            var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = authState.User;
+
+            isAdminUser = user.IsInRole(Roles.Admin);
+            isSalesUser = user.IsInRole(Roles.Sales) || user.IsInRole(Roles.SeniorSales);
+        }
+        catch
+        {
+            isAdminUser = false;
+            isSalesUser = false;
+        }
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdatePageTitle();
+        if (_drawerOpen)
+        {
+            _drawerOpen = false;
+        }
+
+        // Single delayed pass: lets Drawer/ConfirmDialog disposals finish before shell repair.
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Delay(200);
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("glasstockShell.afterNavigation");
+            }
+            catch (Microsoft.JSInterop.JSDisconnectedException)
+            {
+                /* circuit gone */
+            }
+        });
+
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdatePageTitle()
+    {
+        var path = "/" + Navigation.ToBaseRelativePath(Navigation.Uri);
+        var qIdx = path.IndexOf('?');
+        if (qIdx >= 0) path = path.Substring(0, qIdx);
+        if (path.Length > 1 && path.EndsWith('/')) path = path.TrimEnd('/');
+
+        if (RouteTitles.TryGetValue(path, out var key))
+        {
+            _currentPageTitle = L.T(key);
+            return;
+        }
+        // Walk up the segments to find a parent route match (e.g. /sales-orders/123)
+        var slashIdx = path.LastIndexOf('/');
+        while (slashIdx > 0)
+        {
+            var parent = path.Substring(0, slashIdx);
+            if (RouteTitles.TryGetValue(parent, out var parentKey))
+            {
+                _currentPageTitle = L.T(parentKey);
+                return;
+            }
+            slashIdx = parent.LastIndexOf('/');
+        }
+        _currentPageTitle = string.Empty;
+    }
+
+    /// <summary>
+    /// Returns the dynamic page title for the topbar. Falls back to the
+    /// global topbar title (or role label) when no page-specific match exists.
+    /// </summary>
+    private string GetTopbarTitle()
+    {
+        if (!string.IsNullOrEmpty(_currentPageTitle))
+        {
+            return _currentPageTitle;
+        }
+        if (isAdminUser) return "ADMIN YÖNETİMİ";
+        if (isSalesUser) return "SATIŞ YÖNETİM SİSTEMİ";
+        return L.T("topbar.title");
+    }
+
+    public void Dispose()
+    {
+        L.OnLanguageChanged -= StateHasChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

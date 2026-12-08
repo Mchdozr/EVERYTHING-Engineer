@@ -1,0 +1,299 @@
+@*
+    ConfirmDialog — unified accessible confirm/alert dialog.
+
+    Two usage patterns are supported (consolidated from ConfirmDialog +
+    ConfirmationModal in Phase 2D):
+
+    1. Declarative (parent owns IsVisible + OnConfirmed/OnCancelled):
+
+       <ConfirmDialog IsVisible="_show"
+                      Title="Sil?"
+                      Message="Bu öğe silinsin mi?"
+                      Variant="danger"
+                      OnConfirmed="DoDelete"
+                      OnCancelled="() => _show = false" />
+
+    2. Imperative (call ShowAsync(): Task<bool>):
+
+       <ConfirmDialog @ref="_confirm" />
+       ...
+       if (await _confirm.ShowAsync("Sil?", "Bu öğe silinsin mi?", "danger"))
+       {
+           await DoDelete();
+       }
+
+    Accessibility:
+      - role="dialog" aria-modal="true" aria-labelledby aria-describedby
+      - Escape closes (cancels) when CloseOnEscape is true (default)
+      - Focus is trapped inside the dialog while open
+      - Initial focus moves to the primary action button
+      - Focus is restored to the previously-focused element on close
+      - Body scroll is locked while open
+
+    Variants:
+      - "default"  → primary confirm button uses gs-btn--primary
+      - "danger"   → primary confirm button uses gs-btn--danger
+*@
+
+@inject IJSRuntime JSRuntime
+@inject LocalizationService L
+@implements IAsyncDisposable
+
+@if (IsVisible)
+{
+    <div id="@DialogId"
+         class="gs-confirm-overlay"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="@($"{DialogId}-title")"
+         aria-describedby="@($"{DialogId}-message")"
+         @onclick="HandleOverlayClick">
+        <div class="gs-confirm-dialog" @onclick:stopPropagation="true">
+            <div class="gs-confirm-dialog__icon" aria-hidden="true">
+                @if (Variant == "danger" || Type == ConfirmType.Warning)
+                {
+                    <AlertTriangleIcon Size="48" Color="var(--gs-primary)" />
+                }
+                else
+                {
+                    <InfoIcon Size="48" Color="var(--gs-primary)" />
+                }
+            </div>
+            <h3 id="@($"{DialogId}-title")" class="gs-confirm-dialog__title">@(Title ?? DefaultTitle)</h3>
+            <p id="@($"{DialogId}-message")" class="gs-confirm-dialog__message">@(Message ?? DefaultMessage)</p>
+
+            @if (Details != null)
+            {
+                <div class="gs-confirm-dialog__details">
+                    @Details
+                </div>
+            }
+
+            <div class="gs-confirm-dialog__actions">
+                <button type="button"
+                        class="gs-btn gs-btn--ghost gs-confirm-dialog__cancel"
+                        @onclick="HandleCancel">
+                    @(CancelText ?? DefaultCancelText)
+                </button>
+                <button type="button"
+                        class="@PrimaryButtonClass gs-confirm-dialog__confirm"
+                        @onclick="HandleConfirm">
+                    @if (IsProcessing)
+                    {
+                        <span class="gs-spinner gs-spinner--sm" aria-hidden="true"></span>
+                    }
+                    @(ConfirmText ?? DefaultConfirmText)
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>
+    /// Two-way bound visibility flag. Either set this from the parent (declarative)
+    /// or call <see cref="ShowAsync"/> (imperative); do not mix.
+    /// </summary>
+    [Parameter] public bool IsVisible { get; set; }
+
+    [Parameter] public EventCallback<bool> IsVisibleChanged { get; set; }
+
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public string? Message { get; set; }
+    [Parameter] public string? ConfirmText { get; set; }
+    [Parameter] public string? CancelText { get; set; }
+
+    /// <summary>
+    /// Visual variant: <c>"default"</c> | <c>"danger"</c>. Danger uses red primary.
+    /// </summary>
+    [Parameter] public string Variant { get; set; } = "default";
+
+    /// <summary>Legacy parameter retained for callers using the old enum.</summary>
+    [Parameter] public ConfirmType Type { get; set; } = ConfirmType.Warning;
+
+    [Parameter] public RenderFragment? Details { get; set; }
+
+    /// <summary>Click outside the dialog cancels by default.</summary>
+    [Parameter] public bool CloseOnOverlayClick { get; set; } = true;
+
+    /// <summary>Escape key cancels by default.</summary>
+    [Parameter] public bool CloseOnEscape { get; set; } = true;
+
+    /// <summary>Show a spinner inside the confirm button (caller toggles).</summary>
+    [Parameter] public bool IsProcessing { get; set; }
+
+    /// <summary>
+    /// When true, <see cref="OnConfirmed"/> is awaited before the dialog closes.
+    /// Use for async work that should keep the modal visible (e.g. session extend).
+    /// </summary>
+    [Parameter] public bool AwaitConfirmDelegate { get; set; }
+
+    /// <summary>Declarative confirm callback.</summary>
+    [Parameter] public EventCallback OnConfirmed { get; set; }
+
+    /// <summary>Declarative cancel callback.</summary>
+    [Parameter] public EventCallback OnCancelled { get; set; }
+
+    private DotNetObjectReference<ConfirmDialog>? _selfRef;
+    private TaskCompletionSource<bool>? _tcs;
+    private bool _isOpenInJs;
+
+    /// <summary>Stable id used by the JS dialog manager.</summary>
+    public string DialogId { get; } = $"gs-confirm-{Guid.NewGuid():N}";
+
+    private string DefaultTitle => L.T("confirm.title");
+    private string DefaultMessage => L.T("confirm.message");
+    private string DefaultConfirmText => L.T("confirm.confirm");
+    private string DefaultCancelText => L.T("common.cancel");
+
+    private string PrimaryButtonClass => Variant == "danger"
+        ? "gs-btn gs-btn--danger"
+        : "gs-btn gs-btn--primary";
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (IsVisible && !_isOpenInJs)
+        {
+            _isOpenInJs = true;
+            _selfRef ??= DotNetObjectReference.Create(this);
+            try
+            {
+                await JSRuntime.InvokeVoidAsync(
+                    "glasstockDialog.open",
+                    DialogId,
+                    _selfRef,
+                    nameof(OnEscapePressed),
+                    ".gs-confirm-dialog__confirm");
+            }
+            catch (JSDisconnectedException) { /* circuit teardown */ }
+        }
+        else if (!IsVisible && _isOpenInJs)
+        {
+            _isOpenInJs = false;
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("glasstockDialog.close", DialogId);
+            }
+            catch (JSDisconnectedException) { /* circuit teardown */ }
+        }
+    }
+
+    /// <summary>
+    /// Imperative API. Resolves true on confirm, false on cancel/escape/overlay.
+    /// </summary>
+    public Task<bool> ShowAsync()
+    {
+        _tcs = new TaskCompletionSource<bool>();
+        IsVisible = true;
+        StateHasChanged();
+        return _tcs.Task;
+    }
+
+    /// <summary>Imperative API with a custom message.</summary>
+    public Task<bool> ShowAsync(string message)
+    {
+        Message = message;
+        return ShowAsync();
+    }
+
+    /// <summary>Imperative API with custom title and message.</summary>
+    public Task<bool> ShowAsync(string title, string message)
+    {
+        Title = title;
+        Message = message;
+        return ShowAsync();
+    }
+
+    /// <summary>Imperative API with title, message and variant ("default"|"danger").</summary>
+    public Task<bool> ShowAsync(string title, string message, string variant)
+    {
+        Title = title;
+        Message = message;
+        Variant = variant;
+        return ShowAsync();
+    }
+
+    /// <summary>
+    /// Programmatically hide the dialog (e.g. from external code).
+    /// Resolves any pending ShowAsync as cancel.
+    /// </summary>
+    public async Task HideAsync()
+    {
+        await SetVisibleAsync(false);
+        _tcs?.TrySetResult(false);
+    }
+
+    /// <summary>Invoked from JS when Escape is pressed.</summary>
+    [JSInvokable]
+    public async Task OnEscapePressed()
+    {
+        if (!CloseOnEscape) return;
+        await CancelInternal();
+    }
+
+    private async Task HandleOverlayClick()
+    {
+        if (!CloseOnOverlayClick) return;
+        await CancelInternal();
+    }
+
+    private async Task HandleConfirm()
+    {
+        if (AwaitConfirmDelegate && OnConfirmed.HasDelegate)
+        {
+            await OnConfirmed.InvokeAsync();
+            await SetVisibleAsync(false);
+        }
+        else
+        {
+            await SetVisibleAsync(false);
+            if (OnConfirmed.HasDelegate)
+            {
+                await OnConfirmed.InvokeAsync();
+            }
+        }
+        _tcs?.TrySetResult(true);
+    }
+
+    private async Task HandleCancel()
+    {
+        await CancelInternal();
+    }
+
+    private async Task CancelInternal()
+    {
+        await SetVisibleAsync(false);
+        if (OnCancelled.HasDelegate)
+        {
+            await OnCancelled.InvokeAsync();
+        }
+        _tcs?.TrySetResult(false);
+    }
+
+    private async Task SetVisibleAsync(bool visible)
+    {
+        if (IsVisible == visible) return;
+        IsVisible = visible;
+        if (IsVisibleChanged.HasDelegate)
+        {
+            await IsVisibleChanged.InvokeAsync(visible);
+        }
+        StateHasChanged();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_isOpenInJs)
+        {
+            try
+            {
+                await JSRuntime.InvokeVoidAsync("glasstockDialog.close", DialogId);
+            }
+            catch { /* circuit gone */ }
+        }
+        _selfRef?.Dispose();
+    }
+
+    /// <summary>Legacy enum kept for backward compatibility.</summary>
+    public enum ConfirmType { Warning, Question }
+}

@@ -1,0 +1,469 @@
+@page "/customers/new"
+@page "/customers/{Id:int}"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Shared.Services
+@using EstokDemo.Blazor.Components.Shared
+@using Microsoft.AspNetCore.Components.Forms
+@using Microsoft.AspNetCore.Components.Routing
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@inject IJSRuntime JS
+@implements IDisposable
+
+<PageTitle>@(_isNew ? L.T("customeredit.title.create") : L.T("customeredit.title.edit")) - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@(_isNew ? L.T("customeredit.title.create") : L.T("customeredit.title.edit"))"
+           Subtitle="@(_isNew ? L.T("customeredit.subtitle.create") : L.T("customeredit.subtitle.edit"))"
+           BreadcrumbItems="@_crumbs">
+
+    @if (loading)
+    {
+        @* Canonical skeleton loader (replaces inline spinner block) *@
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="4" Columns="2" />
+        </DashboardCard>
+    }
+    else
+    {
+        @if (!string.IsNullOrEmpty(errorMessage))
+        {
+            <div class="customeredit__alert" role="alert" aria-live="polite">
+                <AlertBox Variant="danger" Dismissible="true">@errorMessage</AlertBox>
+            </div>
+        }
+
+        <EditForm EditContext="@_editContext" OnValidSubmit="HandleSubmit" FormName="CustomerForm">
+            <DataAnnotationsValidator />
+
+            @* === Basic information === *@
+            <DashboardCard Title="@L.T("customeredit.section.basic.refined")" CssClass="customeredit__card">
+                <div class="customeredit__grid">
+                    <FormField Label="@L.T("customeredit.field.type")"
+                               Required="true"
+                               HelpText="@L.T("customeredit.help.type")">
+                        <InputSelect @bind-Value="model.Type" class="gs-input" autocomplete="off">
+                            <option value="@CustomerTypeIndividual">@L.T("customeredit.type.individual")</option>
+                            <option value="@CustomerTypeCorporate">@L.T("customeredit.type.company")</option>
+                        </InputSelect>
+                        <ValidationMessage For="@(() => model.Type)" class="gs-validation-message" />
+                    </FormField>
+
+                    <FormField Label="@(model.Type == CustomerTypeCorporate ? L.T("customeredit.field.contactPerson") : L.T("customeredit.field.name"))" Required="true">
+                        <InputText @bind-Value="model.Name"
+                                   class="gs-input"
+                                   autocomplete="name"
+                                   maxlength="200"
+                                   placeholder="@(model.Type == CustomerTypeCorporate ? L.T("customeredit.placeholder.name.corporate") : L.T("customeredit.placeholder.name.individual"))" />
+                        <ValidationMessage For="@(() => model.Name)" class="gs-validation-message" />
+                    </FormField>
+
+                    @if (model.Type == CustomerTypeCorporate)
+                    {
+                        <FormField Label="@L.T("customeredit.field.companyName")"
+                                   CssClass="customeredit__field--full">
+                            <InputText @bind-Value="model.CompanyName"
+                                       class="gs-input"
+                                       autocomplete="organization"
+                                       maxlength="300"
+                                       placeholder="@L.T("customeredit.placeholder.companyName")" />
+                            <ValidationMessage For="@(() => model.CompanyName)" class="gs-validation-message" />
+                        </FormField>
+                    }
+
+                    <FormField Label="@L.T("customeredit.field.phone")"
+                               HelpText="@L.T("customeredit.help.phone")">
+                        <InputText @bind-Value="model.Phone"
+                                   class="gs-input"
+                                   type="tel"
+                                   inputmode="tel"
+                                   autocomplete="tel"
+                                   maxlength="20"
+                                   placeholder="@L.T("customeredit.placeholder.phone")" />
+                        <ValidationMessage For="@(() => model.Phone)" class="gs-validation-message" />
+                    </FormField>
+
+                    <FormField Label="@L.T("customeredit.field.email")"
+                               HelpText="@L.T("customeredit.help.email")">
+                        <InputText @bind-Value="model.Email"
+                                   class="gs-input"
+                                   type="email"
+                                   inputmode="email"
+                                   autocomplete="email"
+                                   autocapitalize="off"
+                                   autocorrect="off"
+                                   spellcheck="false"
+                                   maxlength="200"
+                                   placeholder="@L.T("customeredit.placeholder.email")" />
+                        <ValidationMessage For="@(() => model.Email)" class="gs-validation-message" />
+                    </FormField>
+                </div>
+            </DashboardCard>
+
+            @* === Address === *@
+            <DashboardCard Title="@L.T("customeredit.section.address.refined")" CssClass="customeredit__card">
+                <div class="customeredit__grid">
+                    <FormField Label="@L.T("customeredit.field.address")"
+                               HelpText="@L.T("customeredit.help.address")"
+                               CssClass="customeredit__field--full">
+                        <InputTextArea @bind-Value="model.Address"
+                                       class="gs-input gs-textarea"
+                                       autocomplete="street-address"
+                                       maxlength="500"
+                                       rows="2"
+                                       placeholder="@L.T("customeredit.placeholder.address")" />
+                        <ValidationMessage For="@(() => model.Address)" class="gs-validation-message" />
+                    </FormField>
+
+                    <FormField Label="@L.T("customeredit.field.city")">
+                        <InputText @bind-Value="model.City"
+                                   class="gs-input"
+                                   autocomplete="address-level2"
+                                   maxlength="100"
+                                   placeholder="@L.T("customeredit.placeholder.city")" />
+                        <ValidationMessage For="@(() => model.City)" class="gs-validation-message" />
+                    </FormField>
+
+                    <FormField Label="@L.T("customeredit.field.district")">
+                        <InputText @bind-Value="model.District"
+                                   class="gs-input"
+                                   autocomplete="address-level3"
+                                   maxlength="100"
+                                   placeholder="@L.T("customeredit.placeholder.district")" />
+                        <ValidationMessage For="@(() => model.District)" class="gs-validation-message" />
+                    </FormField>
+
+                    <FormField Label="@L.T("customeredit.field.postalCode")">
+                        <InputText @bind-Value="model.PostalCode"
+                                   class="gs-input"
+                                   inputmode="numeric"
+                                   autocomplete="postal-code"
+                                   maxlength="10"
+                                   placeholder="@L.T("customeredit.placeholder.postalCode")" />
+                        <ValidationMessage For="@(() => model.PostalCode)" class="gs-validation-message" />
+                    </FormField>
+                </div>
+            </DashboardCard>
+
+            @* === Tax info === *@
+            <DashboardCard Title="@L.T("customeredit.section.taxInfo.refined")" CssClass="customeredit__card">
+                <div class="customeredit__grid">
+                    <FormField Label="@L.T("customeredit.field.taxNumber")"
+                               HelpText="@L.T("customeredit.help.taxNumber.refined")">
+                        <InputText @bind-Value="model.TaxNumber"
+                                   class="gs-input"
+                                   inputmode="numeric"
+                                   autocomplete="off"
+                                   maxlength="20"
+                                   placeholder="@L.T("customeredit.placeholder.taxNumber")" />
+                        <ValidationMessage For="@(() => model.TaxNumber)" class="gs-validation-message" />
+                    </FormField>
+
+                    <FormField Label="@L.T("customeredit.field.taxOffice")"
+                               HelpText="@L.T("customeredit.help.taxOffice")">
+                        <InputText @bind-Value="model.TaxOffice"
+                                   class="gs-input"
+                                   autocomplete="off"
+                                   maxlength="100"
+                                   placeholder="@L.T("customeredit.placeholder.taxOffice")" />
+                        <ValidationMessage For="@(() => model.TaxOffice)" class="gs-validation-message" />
+                    </FormField>
+                </div>
+            </DashboardCard>
+
+            @* === Notes === *@
+            <DashboardCard Title="@L.T("customeredit.section.notes")" CssClass="customeredit__card">
+                <FormField Label="@L.T("customeredit.field.notes")">
+                    <InputTextArea @bind-Value="model.Notes"
+                                   class="gs-input gs-textarea"
+                                   maxlength="1000"
+                                   rows="3"
+                                   placeholder="@L.T("customeredit.placeholder.notes")" />
+                    <ValidationMessage For="@(() => model.Notes)" class="gs-validation-message" />
+                </FormField>
+            </DashboardCard>
+
+            <div class="customeredit__actions">
+                <Button Type="button" Variant="outline" OnClick="HandleCancel">
+                    @L.T("common.cancel")
+                </Button>
+                <Button Type="submit" Variant="primary" Loading="@saving">
+                    <IconLeft><SaveIcon Size="18" /></IconLeft>
+                    <ChildContent>@(_isNew ? L.T("customeredit.submit.create") : L.T("customeredit.submit.update"))</ChildContent>
+                </Button>
+            </div>
+        </EditForm>
+
+        @if (!_isNew)
+        {
+            @* GÜV-17 (KVKK): başvuru üzerine kişisel veriyi dışa aktarma ve silme (anonimleştirme). *@
+            <DashboardCard Title="@L.T("customeredit.privacy.title")" CssClass="customeredit__card">
+                <p class="gs-text-muted">@L.T("customeredit.privacy.desc")</p>
+                <div class="customeredit__actions">
+                    <Button Type="button" Variant="outline" OnClick="ExportPersonalData">
+                        @L.T("customeredit.privacy.export")
+                    </Button>
+                    @if (PermissionService.HasPermission(p => p.CanDeleteCustomers))
+                    {
+                        <Button Type="button" Variant="danger" Loading="@anonymizing" OnClick="AnonymizeCustomer">
+                            @L.T("customeredit.privacy.anonymize")
+                        </Button>
+                    }
+                </div>
+            </DashboardCard>
+        }
+    }
+</PageShell>
+
+<ConfirmDialog @ref="_anonymizeConfirm"
+               Title="@L.T("customeredit.privacy.confirm.title")"
+               Message="@L.T("customeredit.privacy.confirm.message")"
+               ConfirmText="@L.T("customeredit.privacy.confirm.ok")"
+               CancelText="@L.T("common.cancel")"
+               Variant="danger" />
+
+<ConfirmDialog @ref="_dirtyConfirm"
+               Title="@L.T("customeredit.dirty.title")"
+               Message="@L.T("customeredit.dirty.message")"
+               ConfirmText="@L.T("customeredit.dirty.discard")"
+               CancelText="@L.T("common.cancel")"
+               Variant="danger" />
+
+@code {
+    // ----- Constants -----
+    private const int CustomerTypeIndividual = 1;
+    private const int CustomerTypeCorporate = 2;
+
+    // ----- Parameters -----
+    [Parameter] public int? Id { get; set; }
+
+    // ----- State -----
+    // Smart default: ERP context favours Corporate (B2B) — switching to Individual is one click.
+    private UpdateCustomerDto model = new() { Type = CustomerTypeCorporate };
+    private EditContext? _editContext;
+    private bool _isDirty;
+    private bool _isNew => !Id.HasValue;
+    private bool loading = true;
+    private bool saving;
+    private string? errorMessage;
+    private bool _bypassDirtyGuard;
+
+    private ConfirmDialog? _dirtyConfirm;
+    private ConfirmDialog? _anonymizeConfirm;
+    private bool anonymizing;
+    private IDisposable? _locationChangingRegistration;
+
+    private List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Hydrate the permission cache before consulting HasPermission. Without
+        // this the first navigation to /customers/new (cold permission cache)
+        // resolves to false and triggers a redirect loop for users who DO have
+        // the permission. PermissionService.InitializeAsync is idempotent.
+        await PermissionService.InitializeAsync();
+
+        if (!PermissionService.HasPermission(p => p.CanEditCustomers))
+        {
+            Navigation.NavigateTo("/customers", forceLoad: false);
+            return;
+        }
+
+        BuildBreadcrumbs();
+
+        if (!_isNew)
+        {
+            try
+            {
+                var customer = await ApiService.GetCustomerByIdAsync(Id!.Value);
+                if (customer != null)
+                {
+                    model = new UpdateCustomerDto
+                    {
+                        Type = customer.Type,
+                        Name = customer.Name,
+                        CompanyName = customer.CompanyName,
+                        TaxNumber = customer.TaxNumber,
+                        TaxOffice = customer.TaxOffice,
+                        Phone = customer.Phone,
+                        Email = customer.Email,
+                        Address = customer.Address,
+                        City = customer.City,
+                        District = customer.District,
+                        PostalCode = customer.PostalCode,
+                        Notes = customer.Notes,
+                        RowVersion = customer.RowVersion
+                    };
+                }
+                else
+                {
+                    errorMessage = L.T("customeredit.error.notFound");
+                }
+            }
+            catch (Exception ex)
+            {
+                errorMessage = UiErrors.Format(ex, L, "customeredit.load", L.T("customeredit.error.load"));
+            }
+        }
+
+        // Build the EditContext AFTER the model is populated, so the initial
+        // load doesn't fire OnFieldChanged for every property.
+        _editContext = new EditContext(model);
+        _editContext.OnFieldChanged += HandleFieldChanged;
+
+        // Intercept browser/back/link navigation while form is dirty.
+        _locationChangingRegistration = Navigation.RegisterLocationChangingHandler(OnLocationChangingAsync);
+
+        loading = false;
+    }
+
+    private void BuildBreadcrumbs()
+    {
+        _crumbs = new List<Breadcrumb.BreadcrumbItem>
+        {
+            new(L.T("customeredit.crumb.home"), "/"),
+            new(L.T("customeredit.crumb.customers"), "/customers"),
+            new(_isNew ? L.T("customeredit.title.create") : L.T("customeredit.title.edit"))
+        };
+    }
+
+    private void HandleFieldChanged(object? sender, FieldChangedEventArgs e)
+    {
+        if (!_isDirty)
+        {
+            _isDirty = true;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        saving = true;
+        errorMessage = null;
+        try
+        {
+            if (_isNew)
+            {
+                var createDto = new CreateCustomerDto
+                {
+                    Type = model.Type,
+                    Name = model.Name,
+                    CompanyName = model.CompanyName,
+                    TaxNumber = model.TaxNumber,
+                    TaxOffice = model.TaxOffice,
+                    Phone = model.Phone,
+                    Email = model.Email,
+                    Address = model.Address,
+                    City = model.City,
+                    District = model.District,
+                    PostalCode = model.PostalCode,
+                    Notes = model.Notes
+                };
+                await ApiService.CreateCustomerAsync(createDto);
+                Toasts.Success(L.T("customeredit.success.create"));
+            }
+            else
+            {
+                await ApiService.UpdateCustomerAsync(Id!.Value, model);
+                Toasts.Success(L.T("customeredit.success.update"));
+            }
+
+            // Mark clean so the navigation guard does not re-prompt.
+            _isDirty = false;
+            _bypassDirtyGuard = true;
+            Navigation.NavigateTo("/customers");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "customeredit.save", L.T("customeredit.error.save"));
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task ExportPersonalData()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync(
+                "glasstockDownloads.downloadAuthorizedStream",
+                $"/downloads/customers/{Id!.Value}/personal-data",
+                $"kisisel-veri-musteri-{Id!.Value}.json",
+                "application/json");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "customeredit.privacy", L.T("customeredit.privacy.exportError")));
+        }
+    }
+
+    private async Task AnonymizeCustomer()
+    {
+        if (anonymizing || _anonymizeConfirm is null || !await _anonymizeConfirm.ShowAsync())
+            return;
+
+        try
+        {
+            anonymizing = true;
+            await ApiService.AnonymizeCustomerAsync(Id!.Value);
+            Toasts.Success(L.T("customeredit.privacy.success"));
+            // Anonimleştirilen müşteri pasifleşir; düzenleme sayfasında kalmanın anlamı yok.
+            _bypassDirtyGuard = true;
+            Navigation.NavigateTo("/customers");
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "customeredit.privacy", L.T("common.unexpectedError")));
+        }
+        finally
+        {
+            anonymizing = false;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        if (_isDirty && _dirtyConfirm is not null)
+        {
+            var discard = await _dirtyConfirm.ShowAsync();
+            if (!discard) return;
+        }
+        _bypassDirtyGuard = true;
+        Navigation.NavigateTo("/customers");
+    }
+
+    /// <summary>
+    /// Intercepts framework-level navigations (link clicks, back button, etc.)
+    /// while the form is dirty. If the user opts to discard, the navigation
+    /// is allowed to proceed; otherwise it is prevented.
+    /// </summary>
+    private async ValueTask OnLocationChangingAsync(LocationChangingContext context)
+    {
+        if (_bypassDirtyGuard || !_isDirty || _dirtyConfirm is null) return;
+
+        var discard = await _dirtyConfirm.ShowAsync();
+        if (!discard)
+        {
+            context.PreventNavigation();
+        }
+        else
+        {
+            // Subsequent navigation in the same flow should not re-prompt.
+            _bypassDirtyGuard = true;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_editContext is not null)
+        {
+            _editContext.OnFieldChanged -= HandleFieldChanged;
+        }
+        _locationChangingRegistration?.Dispose();
+    }
+}

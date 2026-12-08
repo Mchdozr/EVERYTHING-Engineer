@@ -1,0 +1,116 @@
+.stockmovementedit__alert {
+    margin-bottom: var(--gs-space-3);
+}
+
+.stockmovementedit__section + .stockmovementedit__section {
+    margin-top: var(--gs-space-6);
+}
+
+.stockmovementedit__section-title {
+    font-size: var(--gs-text-lg);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--gs-text);
+    text-transform: none;
+    margin: 0 0 var(--gs-space-4);
+    padding-bottom: var(--gs-space-2);
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.stockmovementedit__movement-indicator {
+    display: flex;
+    margin-top: var(--gs-space-2);
+}
+
+.stockmovementedit__stock-info {
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+    padding: var(--gs-space-3);
+    margin-top: var(--gs-space-3);
+}
+
+.stockmovementedit__stock-info-header {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--gs-text-sm);
+    font-weight: 600;
+    color: var(--gs-text-muted);
+    margin-bottom: var(--gs-space-2);
+}
+
+.stockmovementedit__stock-info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.stockmovementedit__stock-info-row:last-child {
+    border-bottom: none;
+}
+
+.stockmovementedit__stock-info-warehouse {
+    color: var(--gs-text);
+    font-size: var(--gs-text-sm);
+}
+
+.stockmovementedit__stock-loading {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    padding: var(--gs-space-3);
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+    margin-top: var(--gs-space-3);
+}
+
+.gs-mini-spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--gs-border);
+    border-top-color: var(--gs-primary);
+    border-radius: 50%;
+    animation: stockmovementedit-spin 0.8s linear infinite;
+}
+
+.stockmovementedit__actions {
+    justify-content: flex-end;
+}
+
+@keyframes stockmovementedit-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (max-width: 767px) {
+    .stockmovementedit__section-title {
+        font-size: var(--gs-text-base);
+    }
+
+    .stockmovementedit__actions {
+        flex-direction: column-reverse;
+        position: sticky;
+        bottom: 0;
+        background: var(--gs-surface);
+        padding: var(--gs-space-3) var(--gs-space-3)
+            calc(var(--gs-space-3) + env(safe-area-inset-bottom, 0px));
+        margin-top: var(--gs-space-4);
+        border-top: 1px solid var(--gs-border);
+    }
+
+    .stockmovementedit__actions .gs-btn {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
+/* UI-21: sayım özeti (sistem → sayılan, fark) */
+.stockmovementedit__count-summary {
+    margin-top: var(--gs-space-2, 0.5rem);
+    font-size: var(--gs-text-sm);
+}

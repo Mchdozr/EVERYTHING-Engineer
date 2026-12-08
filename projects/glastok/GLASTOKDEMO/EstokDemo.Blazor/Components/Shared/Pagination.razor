@@ -1,0 +1,297 @@
+@*
+    Pagination — canonical pagination component for GlastokDemo.
+
+    Replaces the 4 different pagination implementations identified in the
+    audit (claudedocs/ui-audit-2026-05-11/04-list-pages.md):
+    - Customers/SalesOrders/Invoices: bare prev/next, no page size
+    - Products: rich page X / Y + total
+    - StockMovements: total + prev/next + per-page
+    - Categories/Warehouses/StockReport/AdvancedReports: NO pagination
+
+    Behaviour:
+    - 1-indexed CurrentPage
+    - First / Prev / [windowed page numbers with ellipsis] / Next / Last
+    - Optional page-size selector (native <select> for accessibility)
+    - Optional summary "Showing 1-20 of 234"
+    - Mobile collapses to "Prev | page X of Y | Next"
+
+    A11y: <nav aria-label>, aria-current="page" on active button,
+    aria-disabled on inactive prev/next/first/last, labelled <select>.
+*@
+
+@inject LocalizationService L
+
+<nav class="gs-pagination" aria-label="@AriaLabel">
+    @if (ShowSummary)
+    {
+        <div class="gs-pagination__summary">
+            @SummaryText()
+        </div>
+    }
+
+    <div class="gs-pagination__controls" role="group" aria-label="@PageNavLabel">
+        @* First *@
+        <button type="button"
+                class="gs-pagination__btn gs-pagination__btn--edge"
+                @onclick="GoFirst"
+                disabled="@IsFirstPage"
+                aria-disabled="@(IsFirstPage ? "true" : "false")"
+                aria-label="@FirstLabel">
+            <span aria-hidden="true">&laquo;</span>
+        </button>
+
+        @* Prev *@
+        <button type="button"
+                class="gs-pagination__btn gs-pagination__btn--edge"
+                @onclick="GoPrev"
+                disabled="@IsFirstPage"
+                aria-disabled="@(IsFirstPage ? "true" : "false")"
+                aria-label="@PrevLabel">
+            <span aria-hidden="true">&lsaquo;</span>
+        </button>
+
+        @* Mobile-only compact "page X / Y" indicator *@
+        <span class="gs-pagination__mobile-indicator" aria-hidden="true">
+            @CurrentPage / @TotalPages
+        </span>
+
+        @* Page number buttons (hidden on mobile via CSS) *@
+        <ul class="gs-pagination__pages" role="list">
+            @foreach (var token in BuildPageWindow())
+            {
+                <li class="gs-pagination__page-item">
+                    @if (token.IsEllipsis)
+                    {
+                        <span class="gs-pagination__ellipsis" aria-hidden="true">…</span>
+                    }
+                    else if (token.Number == CurrentPage)
+                    {
+                        <button type="button"
+                                class="gs-pagination__btn gs-pagination__btn--active"
+                                aria-current="page"
+                                aria-label="@string.Format(PageLabelFormat, token.Number)">
+                            @token.Number
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button"
+                                class="gs-pagination__btn"
+                                @onclick="() => GoToPage(token.Number)"
+                                aria-label="@string.Format(PageLabelFormat, token.Number)">
+                            @token.Number
+                        </button>
+                    }
+                </li>
+            }
+        </ul>
+
+        @* Next *@
+        <button type="button"
+                class="gs-pagination__btn gs-pagination__btn--edge"
+                @onclick="GoNext"
+                disabled="@IsLastPage"
+                aria-disabled="@(IsLastPage ? "true" : "false")"
+                aria-label="@NextLabel">
+            <span aria-hidden="true">&rsaquo;</span>
+        </button>
+
+        @* Last *@
+        <button type="button"
+                class="gs-pagination__btn gs-pagination__btn--edge"
+                @onclick="GoLast"
+                disabled="@IsLastPage"
+                aria-disabled="@(IsLastPage ? "true" : "false")"
+                aria-label="@LastLabel">
+            <span aria-hidden="true">&raquo;</span>
+        </button>
+    </div>
+
+    @if (ShowPageSizeSelector && PageSizeOptions is { Length: > 0 })
+    {
+        <div class="gs-pagination__page-size">
+            <label for="@PageSizeSelectId" class="gs-pagination__page-size-label">
+                @PageSizeLabel
+            </label>
+            <select id="@PageSizeSelectId"
+                    class="gs-pagination__page-size-select"
+                    value="@PageSize"
+                    @onchange="OnPageSizeSelect">
+                @foreach (var size in PageSizeOptions)
+                {
+                    <option value="@size">@size</option>
+                }
+            </select>
+        </div>
+    }
+</nav>
+
+@code {
+    /// <summary>1-indexed current page. Required.</summary>
+    [Parameter, EditorRequired] public int CurrentPage { get; set; } = 1;
+
+    /// <summary>Number of rows per page.</summary>
+    [Parameter] public int PageSize { get; set; } = 20;
+
+    /// <summary>Total number of items in the dataset across all pages. Required.</summary>
+    [Parameter, EditorRequired] public int TotalItems { get; set; } = 0;
+
+    /// <summary>Available page-size options shown in the selector.</summary>
+    [Parameter] public int[] PageSizeOptions { get; set; } = new[] { 10, 20, 50, 100 };
+
+    /// <summary>Fired with the new 1-indexed page number when navigation occurs.</summary>
+    [Parameter] public EventCallback<int> OnPageChanged { get; set; }
+
+    /// <summary>Fired with the new page size when the user changes it.</summary>
+    [Parameter] public EventCallback<int> OnPageSizeChanged { get; set; }
+
+    /// <summary>Whether to render the page-size dropdown.</summary>
+    [Parameter] public bool ShowPageSizeSelector { get; set; } = true;
+
+    /// <summary>Whether to render the "Showing X-Y of Z" summary.</summary>
+    [Parameter] public bool ShowSummary { get; set; } = true;
+
+    /// <summary>
+    /// Maximum count of numbered page buttons to render on desktop.
+    /// First/Last + ellipses are not counted toward this limit.
+    /// </summary>
+    [Parameter] public int MaxPageButtons { get; set; } = 7;
+
+    /// <summary>
+    /// LocalizationService is registered project-wide (Program.cs). Pagination
+    /// uses it when a translation key exists and falls back to plain Turkish
+    /// text otherwise — see <see cref="Localize"/>.
+    /// </summary>
+    [Inject] private LocalizationService Loc { get; set; } = default!;
+
+    private string PageSizeSelectId { get; } = $"gs-page-size-{Guid.NewGuid():N}";
+
+    private int TotalPages => Math.Max(1, (int)Math.Ceiling(TotalItems / (double)Math.Max(1, PageSize)));
+    private bool IsFirstPage => CurrentPage <= 1 || TotalItems == 0;
+    private bool IsLastPage => CurrentPage >= TotalPages || TotalItems == 0;
+
+    private string AriaLabel => Localize("pagination.nav", "Sayfalama");
+    private string PageNavLabel => Localize("pagination.controls", "Sayfa kontrolleri");
+    private string FirstLabel => Localize("pagination.first", "İlk sayfa");
+    private string LastLabel => Localize("pagination.last", "Son sayfa");
+    private string PrevLabel => Localize("pagination.prev", "Önceki sayfa");
+    private string NextLabel => Localize("pagination.next", "Sonraki sayfa");
+    private string PageLabelFormat => Localize("pagination.pageNumber", "Sayfa {0}");
+    private string PageSizeLabel => Localize("pagination.pageSize", "Sayfa boyutu");
+
+    private string SummaryText()
+    {
+        if (TotalItems == 0)
+        {
+            return Localize("pagination.noResults", "Sonuç yok");
+        }
+        var start = ((CurrentPage - 1) * PageSize) + 1;
+        var end = Math.Min(CurrentPage * PageSize, TotalItems);
+        // Try a localized format if registered, otherwise fall back to Turkish.
+        var template = Localize("pagination.showing", "{0}-{1} / {2}");
+        try
+        {
+            return string.Format(template, start, end, TotalItems);
+        }
+        catch (FormatException)
+        {
+            return $"{start}-{end} / {TotalItems}";
+        }
+    }
+
+    private string Localize(string key, string fallback)
+    {
+        var value = Loc?.T(key);
+        // LocalizationService returns the key itself when the translation is
+        // missing — detect that and fall back to the inline default so the UI
+        // never shows a raw key like "pagination.next".
+        return string.IsNullOrEmpty(value) || string.Equals(value, key, StringComparison.Ordinal)
+            ? fallback
+            : value;
+    }
+
+    private async Task GoToPage(int target)
+    {
+        if (target < 1 || target > TotalPages || target == CurrentPage)
+        {
+            return;
+        }
+        if (OnPageChanged.HasDelegate)
+        {
+            await OnPageChanged.InvokeAsync(target);
+        }
+    }
+
+    private Task GoFirst() => IsFirstPage ? Task.CompletedTask : GoToPage(1);
+    private Task GoPrev() => IsFirstPage ? Task.CompletedTask : GoToPage(CurrentPage - 1);
+    private Task GoNext() => IsLastPage ? Task.CompletedTask : GoToPage(CurrentPage + 1);
+    private Task GoLast() => IsLastPage ? Task.CompletedTask : GoToPage(TotalPages);
+
+    private async Task OnPageSizeSelect(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var newSize) || newSize <= 0)
+        {
+            return;
+        }
+        if (newSize == PageSize)
+        {
+            return;
+        }
+        if (OnPageSizeChanged.HasDelegate)
+        {
+            await OnPageSizeChanged.InvokeAsync(newSize);
+        }
+    }
+
+    private record PageToken(int Number, bool IsEllipsis)
+    {
+        public static PageToken Page(int n) => new(n, false);
+        public static PageToken Ellipsis() => new(-1, true);
+    }
+
+    private List<PageToken> BuildPageWindow()
+    {
+        var tokens = new List<PageToken>();
+        var total = TotalPages;
+        var max = Math.Max(3, MaxPageButtons);
+
+        if (total <= max)
+        {
+            for (var i = 1; i <= total; i++)
+            {
+                tokens.Add(PageToken.Page(i));
+            }
+            return tokens;
+        }
+
+        // Always include first and last; carve a window around CurrentPage in
+        // the middle. The window keeps the total visible numbered tokens
+        // (excluding ellipses) at most `max`.
+        var window = Math.Max(1, max - 2);              // slots reserved for middle
+        var half = window / 2;
+        var start = Math.Max(2, CurrentPage - half);
+        var end = Math.Min(total - 1, start + window - 1);
+
+        // Re-balance if we ran into the right edge.
+        if (end - start + 1 < window)
+        {
+            start = Math.Max(2, end - window + 1);
+        }
+
+        tokens.Add(PageToken.Page(1));
+        if (start > 2)
+        {
+            tokens.Add(PageToken.Ellipsis());
+        }
+        for (var i = start; i <= end; i++)
+        {
+            tokens.Add(PageToken.Page(i));
+        }
+        if (end < total - 1)
+        {
+            tokens.Add(PageToken.Ellipsis());
+        }
+        tokens.Add(PageToken.Page(total));
+        return tokens;
+    }
+}

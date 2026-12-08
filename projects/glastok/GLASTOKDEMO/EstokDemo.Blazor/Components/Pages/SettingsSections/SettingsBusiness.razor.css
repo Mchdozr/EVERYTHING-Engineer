@@ -1,0 +1,13 @@
+.business-settings__example {
+    margin-top: var(--gs-space-3, 0.75rem);
+}
+
+.business-settings__subtitle {
+    margin: var(--gs-space-4, 1rem) 0 var(--gs-space-2, 0.5rem);
+    font-size: 0.95rem;
+}
+
+.business-settings__table {
+    overflow-x: auto;
+    margin-bottom: var(--gs-space-3, 0.75rem);
+}

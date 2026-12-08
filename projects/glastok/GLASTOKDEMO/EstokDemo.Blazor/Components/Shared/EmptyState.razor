@@ -1,0 +1,167 @@
+@*
+    EmptyState — canonical empty / no-data state for lists, tables and search results.
+
+    Replaces the inconsistent ad-hoc empty patterns surfaced in the audit
+    (claudedocs/ui-audit-2026-05-11/04-list-pages.md): plain <p> messages,
+    AlertBox info usage, and entirely missing empty states.
+
+    Variants:
+    - "default" — generic "no records yet" state with PackageIcon fallback
+    - "search"  — "no results match your search" state with SearchIcon fallback
+
+    Slots:
+    - Illustration   — branded illustration RenderFragment (EmptyBoxIllustration, etc).
+                       When provided, takes visual precedence over Icon / IconName
+                       and is rendered at a larger size (~200px wide).
+    - Icon            — fully custom small icon (overrides IconName)
+    - PrimaryAction   — main CTA, e.g. <Button Variant="primary">Yeni Ekle</Button>
+    - SecondaryAction — optional secondary CTA
+
+    A11y: role="status" + aria-live="polite" so screen readers announce the
+    state when the list updates. The illustration / icon are aria-hidden.
+*@
+
+<div class="gs-empty-state gs-empty-state--@Variant @(Illustration is not null ? "gs-empty-state--has-illustration" : "") @CssClass"
+     role="status"
+     aria-live="polite">
+    @if (Illustration is not null)
+    {
+        <div class="gs-empty-state__illustration" aria-hidden="true">
+            @Illustration
+        </div>
+    }
+    else
+    {
+        <div class="gs-empty-state__icon" aria-hidden="true">
+            @if (Icon is not null)
+            {
+                @Icon
+            }
+            else
+            {
+                @RenderResolvedIcon()
+            }
+        </div>
+    }
+    <h3 class="gs-empty-state__title">@Title</h3>
+    @if (!string.IsNullOrEmpty(Description))
+    {
+        <p class="gs-empty-state__description">@Description</p>
+    }
+    @if (PrimaryAction is not null || SecondaryAction is not null)
+    {
+        <div class="gs-empty-state__actions">
+            @if (PrimaryAction is not null)
+            {
+                <div class="gs-empty-state__action gs-empty-state__action--primary">
+                    @PrimaryAction
+                </div>
+            }
+            @if (SecondaryAction is not null)
+            {
+                <div class="gs-empty-state__action gs-empty-state__action--secondary">
+                    @SecondaryAction
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    /// <summary>
+    /// Heading shown to the user, e.g. "Henüz müşteri yok". Required.
+    /// </summary>
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Optional supporting copy explaining the next step,
+    /// e.g. "İlk müşterinizi ekleyerek başlayın".
+    /// </summary>
+    [Parameter] public string? Description { get; set; }
+
+    /// <summary>
+    /// Branded illustration slot. When supplied, rendered larger than the icon
+    /// fallback and takes precedence over <see cref="Icon"/> / <see cref="IconName"/>.
+    /// Use one of the components in Components/Shared/Illustrations/, e.g.
+    /// <code>&lt;EmptyBoxIllustration /&gt;</code>.
+    /// </summary>
+    [Parameter] public RenderFragment? Illustration { get; set; }
+
+    /// <summary>
+    /// Custom icon RenderFragment slot. When supplied, overrides
+    /// <see cref="IconName"/>. Use any existing icon component
+    /// (e.g. <PackageIcon Size="48" />). Ignored if <see cref="Illustration"/> is set.
+    /// </summary>
+    [Parameter] public RenderFragment? Icon { get; set; }
+
+    /// <summary>
+    /// Name of one of the existing Components/Shared/Icons/* components
+    /// to render when no <see cref="Icon"/> slot is provided.
+    /// Defaults to "InboxIcon" which falls back to PackageIcon
+    /// (no InboxIcon component exists in the project).
+    /// Ignored if <see cref="Illustration"/> is set.
+    /// </summary>
+    [Parameter] public string IconName { get; set; } = "InboxIcon";
+
+    /// <summary>Primary call-to-action slot, e.g. an "Add new" button.</summary>
+    [Parameter] public RenderFragment? PrimaryAction { get; set; }
+
+    /// <summary>Optional secondary action (e.g. "Import" or "Learn more").</summary>
+    [Parameter] public RenderFragment? SecondaryAction { get; set; }
+
+    /// <summary>
+    /// Visual variant: "default" or "search".
+    /// "search" defaults the icon to SearchIcon when no other icon is given.
+    /// </summary>
+    [Parameter] public string Variant { get; set; } = "default";
+
+    /// <summary>Optional extra CSS class on the root element.</summary>
+    [Parameter] public string? CssClass { get; set; }
+
+    private RenderFragment RenderResolvedIcon() => builder =>
+    {
+        var name = ResolveIconName();
+        var size = 48;
+        switch (name)
+        {
+            case "SearchIcon":
+                builder.OpenComponent<SearchIcon>(0);
+                builder.AddAttribute(1, nameof(SearchIcon.Size), size);
+                builder.CloseComponent();
+                break;
+            case "PackageIcon":
+            case "InboxIcon":
+                builder.OpenComponent<PackageIcon>(0);
+                builder.AddAttribute(1, nameof(PackageIcon.Size), size);
+                builder.CloseComponent();
+                break;
+            case "InfoIcon":
+                builder.OpenComponent<InfoIcon>(0);
+                builder.AddAttribute(1, nameof(InfoIcon.Size), size);
+                builder.CloseComponent();
+                break;
+            case "AlertCircleIcon":
+                builder.OpenComponent<AlertCircleIcon>(0);
+                builder.AddAttribute(1, nameof(AlertCircleIcon.Size), size);
+                builder.CloseComponent();
+                break;
+            default:
+                // Unknown name → safe fallback so the slot is never empty.
+                builder.OpenComponent<PackageIcon>(0);
+                builder.AddAttribute(1, nameof(PackageIcon.Size), size);
+                builder.CloseComponent();
+                break;
+        }
+    };
+
+    private string ResolveIconName()
+    {
+        // "search" variant wants a magnifier by default, but only when the
+        // caller did not override IconName.
+        if (Variant == "search" && IconName == "InboxIcon")
+        {
+            return "SearchIcon";
+        }
+        return IconName;
+    }
+}

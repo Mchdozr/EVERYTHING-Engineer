@@ -1,0 +1,80 @@
+/* =============================================================
+   Customers.razor — scoped styles for the canonical-pattern
+   migration (Phase 1+2). Tokens only — no raw colours/sizes.
+   ============================================================= */
+
+/* Filter bar — search input + actions row */
+.customers-filters {
+    display: flex;
+    gap: var(--gs-space-2);
+    align-items: center;
+    margin-bottom: var(--gs-space-4);
+    flex-wrap: wrap;
+}
+
+.customers-filters__search {
+    flex: 1 1 240px;
+    min-width: 0;
+}
+
+/* Desktop row actions: tight icon-button cluster */
+.customers-actions {
+    display: inline-flex;
+    gap: var(--gs-space-1);
+    justify-content: flex-end;
+    align-items: center;
+}
+
+/* Mobile card — stacked layout, primary -> meta -> footer */
+.customers-mc {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-3);
+    padding: var(--gs-space-2) 0;
+}
+
+.customers-mc__main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+}
+
+.customers-mc__company {
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+.customers-mc__meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+.customers-mc__footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--gs-space-3);
+    padding-top: var(--gs-space-2);
+    border-top: 1px solid var(--gs-border);
+}
+
+.customers-mc__actions {
+    display: inline-flex;
+    gap: var(--gs-space-2);
+}
+
+/* On very small screens stack the filter actions full-width
+   so the search button does not collide with the input. */
+@media (max-width: 480px) {
+    .customers-filters {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .customers-filters__search {
+        width: 100%;
+    }
+}

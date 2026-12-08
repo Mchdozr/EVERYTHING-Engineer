@@ -1,0 +1,19 @@
+{
+  "allowedRegressionPercent": 25,
+  "suites": {
+    "smoke": {
+      "errors.rate": 0.01,
+      "auth_errors.rate": 0,
+      "products_duration.p(95)": 400,
+      "movements_duration.p(95)": 700,
+      "stock_levels_duration.p(95)": 800,
+      "sales_trends_duration.p(95)": 1000
+    },
+    "dashboard": {
+      "errors.rate": 0.01,
+      "auth_errors.rate": 0,
+      "dashboard_duration.p(95)": 500,
+      "dashboard_response_size.p(95)": 32768
+    }
+  }
+}

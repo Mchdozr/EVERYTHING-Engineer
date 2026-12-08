@@ -1,0 +1,31 @@
+# ÜRN-06: müşteri başına kurulum. scripts/provision-customer.sh müşteri klasörünü ve .env'yi üretir;
+# komutlar customers/<müşteri>/glastok.sh üzerinden çalışır:
+#   customers/<müşteri>/glastok.sh compose up -d --build
+#
+# Her müşteri ayrı compose projesidir (COMPOSE_PROJECT_NAME = glastok-<müşteri>): volume'ler ve ağ
+# proje adıyla önekli olduğundan bir müşteri diğerinin veritabanına bağlanamaz. Konteyner adları
+# <müşteri>-api gibidir; API/arayüz yalnızca localhost'taki müşteriye özel portlara açılır. Alan
+# adlarını bu portlara host'taki reverse proxy (Plesk/nginx) yönlendirir; Caddy kapalıdır.
+name: ${COMPOSE_PROJECT_NAME:?COMPOSE_PROJECT_NAME gerekli (customers/<müşteri>/.env)}
+
+services:
+  sqlserver:
+    mem_limit: ${SQL_MEM_LIMIT:-2048m}
+    environment:
+      MSSQL_MEMORY_LIMIT_MB: ${SQL_MEMORY_LIMIT_MB:-1536}
+
+  api:
+    ports:
+      - "127.0.0.1:${API_PORT:?API_PORT gerekli}:8080"
+    mem_limit: ${API_MEM_LIMIT:-768m}
+
+  blazor:
+    ports:
+      - "127.0.0.1:${UI_PORT:?UI_PORT gerekli}:8081"
+    mem_limit: ${UI_MEM_LIMIT:-512m}
+    environment:
+      ApiSettings__BaseUrl: http://api:8080
+
+  caddy:
+    profiles:
+      - never

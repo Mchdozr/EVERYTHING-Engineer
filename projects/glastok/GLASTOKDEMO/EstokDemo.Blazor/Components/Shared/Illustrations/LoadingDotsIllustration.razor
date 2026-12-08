@@ -1,0 +1,122 @@
+@*
+    LoadingDotsIllustration — branded loading-delay illustration.
+    Three pulsing dots with a workshop-blueprint frame.
+    Honors prefers-reduced-motion.
+*@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@(Size * 0.75)"
+     viewBox="0 0 240 180" fill="none"
+     class="gs-illustration gs-illustration--loading @CssClass"
+     role="img"
+     aria-label="Yükleniyor">
+
+    <defs>
+        <pattern id="gs-illu-dots-loading" x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.6" fill="currentColor" opacity="0.10"/>
+        </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="240" height="180" fill="url(#gs-illu-dots-loading)"/>
+
+    @* Container card *@
+    <rect x="50" y="55" width="140" height="70" rx="6"
+          stroke="currentColor" stroke-width="2"
+          fill="currentColor" fill-opacity="0.04"
+          stroke-linejoin="round"/>
+
+    @* Header bar *@
+    <rect x="50" y="55" width="140" height="14" rx="6"
+          stroke="currentColor" stroke-width="2"
+          fill="var(--gs-primary)" fill-opacity="0.25"
+          stroke-linejoin="round"/>
+    @* Header bar lower square corners *@
+    <rect x="50" y="62" width="140" height="7"
+          fill="var(--gs-primary)" fill-opacity="0.25"/>
+
+    @* Three "browser" dots in header *@
+    <circle cx="59" cy="62" r="1.8" fill="currentColor" opacity="0.5"/>
+    <circle cx="66" cy="62" r="1.8" fill="currentColor" opacity="0.5"/>
+    <circle cx="73" cy="62" r="1.8" fill="currentColor" opacity="0.5"/>
+
+    @* Three pulsing dots — yellow accent *@
+    <g class="gs-illu-loading-dots">
+        <circle cx="100" cy="98" r="7" fill="var(--gs-primary)">
+            <animate attributeName="opacity"
+                     values="0.3;1;0.3"
+                     dur="1.4s"
+                     begin="0s"
+                     repeatCount="indefinite"/>
+            <animate attributeName="r"
+                     values="6;8;6"
+                     dur="1.4s"
+                     begin="0s"
+                     repeatCount="indefinite"/>
+        </circle>
+        <circle cx="120" cy="98" r="7" fill="var(--gs-primary)">
+            <animate attributeName="opacity"
+                     values="0.3;1;0.3"
+                     dur="1.4s"
+                     begin="0.2s"
+                     repeatCount="indefinite"/>
+            <animate attributeName="r"
+                     values="6;8;6"
+                     dur="1.4s"
+                     begin="0.2s"
+                     repeatCount="indefinite"/>
+        </circle>
+        <circle cx="140" cy="98" r="7" fill="var(--gs-primary)">
+            <animate attributeName="opacity"
+                     values="0.3;1;0.3"
+                     dur="1.4s"
+                     begin="0.4s"
+                     repeatCount="indefinite"/>
+            <animate attributeName="r"
+                     values="6;8;6"
+                     dur="1.4s"
+                     begin="0.4s"
+                     repeatCount="indefinite"/>
+        </circle>
+    </g>
+
+    @* Stroke outlines on dots for the "industrial" feel *@
+    <circle cx="100" cy="98" r="7" stroke="currentColor" stroke-width="1.5" fill="none" opacity="0.5"/>
+    <circle cx="120" cy="98" r="7" stroke="currentColor" stroke-width="1.5" fill="none" opacity="0.5"/>
+    <circle cx="140" cy="98" r="7" stroke="currentColor" stroke-width="1.5" fill="none" opacity="0.5"/>
+
+    @* Side decorations — gear teeth feel *@
+    <g opacity="0.4">
+        <line x1="30" y1="90" x2="38" y2="90" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <line x1="30" y1="100" x2="38" y2="100" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <line x1="202" y1="90" x2="210" y2="90" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <line x1="202" y1="100" x2="210" y2="100" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    @* "Working" label below *@
+    <line x1="80" y1="140" x2="160" y2="140"
+          stroke="currentColor" stroke-width="1" opacity="0.3"
+          stroke-dasharray="4 3"/>
+
+    @* Corner registration marks *@
+    <path d="M 8 8 L 8 16 M 8 8 L 16 8"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+    <path d="M 232 172 L 232 164 M 232 172 L 224 172"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+</svg>
+
+<style>
+    /* Honor reduced motion — disable pulses */
+    @@media (prefers-reduced-motion: reduce) {
+        .gs-illustration--loading .gs-illu-loading-dots circle {
+            animation: none !important;
+        }
+        .gs-illustration--loading .gs-illu-loading-dots circle animate {
+            display: none;
+        }
+    }
+</style>
+
+@code {
+    [Parameter] public int Size { get; set; } = 240;
+    [Parameter] public string? CssClass { get; set; }
+}

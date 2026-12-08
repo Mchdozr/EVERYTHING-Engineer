@@ -1,0 +1,123 @@
+@*
+    EmptyChartIllustration — branded illustration for "no data yet" dashboard states.
+    A blueprint-style chart with placeholder bars (dashed outlines) and one solid
+    yellow bar that hints at "data coming soon".
+
+    Used by Home dashboard first-run and reports without data.
+*@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@(Size * 0.75)"
+     viewBox="0 0 240 180" fill="none"
+     class="gs-illustration gs-illustration--empty-chart @CssClass"
+     role="img"
+     aria-hidden="true">
+
+    <defs>
+        <pattern id="gs-illu-dots-chart" x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.6" fill="currentColor" opacity="0.10"/>
+        </pattern>
+    </defs>
+
+    @* Background blueprint *@
+    <rect x="30" y="25" width="180" height="125" fill="url(#gs-illu-dots-chart)" opacity="0.6"/>
+
+    @* Chart frame — left axis *@
+    <line x1="40" y1="30" x2="40" y2="135"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+
+    @* Chart frame — bottom axis *@
+    <line x1="40" y1="135" x2="200" y2="135"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+
+    @* Y-axis tick marks + faint grid lines *@
+    <g opacity="0.3">
+        <line x1="36" y1="60" x2="200" y2="60" stroke="currentColor" stroke-width="1" stroke-dasharray="2 4"/>
+        <line x1="36" y1="85" x2="200" y2="85" stroke="currentColor" stroke-width="1" stroke-dasharray="2 4"/>
+        <line x1="36" y1="110" x2="200" y2="110" stroke="currentColor" stroke-width="1" stroke-dasharray="2 4"/>
+    </g>
+
+    @* Y-axis tick labels (small dots) *@
+    <circle cx="40" cy="60" r="2" fill="currentColor" opacity="0.5"/>
+    <circle cx="40" cy="85" r="2" fill="currentColor" opacity="0.5"/>
+    <circle cx="40" cy="110" r="2" fill="currentColor" opacity="0.5"/>
+
+    @* Bar 1 — placeholder (dashed outline) *@
+    <rect x="55" y="95" width="22" height="40"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-dasharray="4 3"
+          fill="currentColor" fill-opacity="0.04"/>
+
+    @* Bar 2 — placeholder *@
+    <rect x="83" y="75" width="22" height="60"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-dasharray="4 3"
+          fill="currentColor" fill-opacity="0.04"/>
+
+    @* Bar 3 — solid yellow accent (the "hopeful" data bar) *@
+    <rect x="111" y="55" width="22" height="80"
+          stroke="currentColor" stroke-width="2"
+          fill="var(--gs-primary)" fill-opacity="0.45"/>
+
+    @* Bar 3 inner highlight *@
+    <line x1="116" y1="62" x2="116" y2="130"
+          stroke="currentColor" stroke-width="1" opacity="0.3"/>
+
+    @* Bar 4 — placeholder *@
+    <rect x="139" y="80" width="22" height="55"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-dasharray="4 3"
+          fill="currentColor" fill-opacity="0.04"/>
+
+    @* Bar 5 — placeholder *@
+    <rect x="167" y="100" width="22" height="35"
+          stroke="currentColor" stroke-width="1.5"
+          stroke-dasharray="4 3"
+          fill="currentColor" fill-opacity="0.04"/>
+
+    @* "Trend" arrow above yellow bar — suggesting growth potential *@
+    <path d="M 100 38 L 122 28 L 144 22 L 168 35"
+          stroke="var(--gs-primary)" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="none"
+          opacity="0.7"
+          stroke-dasharray="3 3"/>
+    <path d="M 162 30 L 168 35 L 165 28"
+          stroke="var(--gs-primary)" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="none"
+          opacity="0.7"/>
+
+    @* Title bar at top *@
+    <rect x="55" y="38" width="40" height="6"
+          rx="1"
+          fill="currentColor" opacity="0.18"/>
+
+    @* X-axis tick marks *@
+    <g opacity="0.4">
+        <line x1="66" y1="135" x2="66" y2="139" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="94" y1="135" x2="94" y2="139" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="122" y1="135" x2="122" y2="139" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="150" y1="135" x2="150" y2="139" stroke="currentColor" stroke-width="1.5"/>
+        <line x1="178" y1="135" x2="178" y2="139" stroke="currentColor" stroke-width="1.5"/>
+    </g>
+
+    @* Axis arrows *@
+    <path d="M 37 32 L 40 28 L 43 32"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M 196 132 L 200 135 L 196 138"
+          stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+    @* Corner registration marks *@
+    <path d="M 8 8 L 8 16 M 8 8 L 16 8"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+    <path d="M 232 172 L 232 164 M 232 172 L 224 172"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+</svg>
+
+@code {
+    [Parameter] public int Size { get; set; } = 240;
+    [Parameter] public string? CssClass { get; set; }
+}

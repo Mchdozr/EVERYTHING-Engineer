@@ -1,0 +1,83 @@
+@*
+    KeyboardShortcuts — Blazor bridge for global keyboard shortcuts.
+
+    Mounted exactly once in MainLayout. Owns:
+    - The DotNetObjectReference passed to keyboard-shortcuts.js
+    - JS-invokable callbacks for OpenSearch, NavigateTo
+
+    OpenSearch is a thin wrapper that fires the OnOpenSearchRequested
+    EventCallback. MainLayout subscribes and toggles its own search
+    dropdown state — keeping ownership of the dropdown where it already
+    lives (we do not duplicate the SearchDropdown here).
+*@
+
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@code {
+    /// <summary>
+    /// Invoked when the user presses Ctrl/Cmd+K. The parent (MainLayout)
+    /// is responsible for opening the topbar search dropdown — we then
+    /// focus the input via JS once it is visible.
+    /// </summary>
+    [Parameter] public EventCallback OnOpenSearchRequested { get; set; }
+
+    private DotNetObjectReference<KeyboardShortcuts>? _selfRef;
+    private bool _initialized;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _initialized) return;
+        _initialized = true;
+        try
+        {
+            _selfRef = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("glasstockShortcuts.init", _selfRef);
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException)
+        {
+            /* circuit gone — nothing to do */
+        }
+        catch (Microsoft.JSInterop.JSException)
+        {
+            /* script failed to load — degrade gracefully */
+        }
+    }
+
+    [JSInvokable]
+    public async Task OpenSearch()
+    {
+        if (OnOpenSearchRequested.HasDelegate)
+        {
+            await OnOpenSearchRequested.InvokeAsync();
+        }
+        // Focus the input once the dropdown has rendered.
+        try
+        {
+            await JS.InvokeVoidAsync("glasstockShortcuts.focusSearchInput");
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException) { }
+        catch (Microsoft.JSInterop.JSException) { }
+    }
+
+    [JSInvokable]
+    public Task NavigateTo(string route)
+    {
+        if (string.IsNullOrWhiteSpace(route)) return Task.CompletedTask;
+        Nav.NavigateTo(route);
+        return Task.CompletedTask;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("glasstockShortcuts.dispose");
+        }
+        catch (Microsoft.JSInterop.JSDisconnectedException) { }
+        catch (Microsoft.JSInterop.JSException) { }
+        _selfRef?.Dispose();
+        _selfRef = null;
+    }
+}

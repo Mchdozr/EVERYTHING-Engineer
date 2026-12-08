@@ -1,0 +1,520 @@
+@page "/einvoice"
+@layout MainLayout
+@using EstokDemo.Core.Enums
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject FeatureFlags Features
+@inject ToastService Toasts
+
+<PageTitle>@L.T("einvoicehistory.title") - Stok Yönetim Sistemi</PageTitle>
+
+@if (!canViewEInvoice)
+{
+    <PageShell Title="@L.T("einvoicehistory.title")" Subtitle="@L.T("einvoicehistory.subtitle")">
+        <EmptyState Title="@L.T("einvoicehistory.title")"
+                    Description="@L.T("common.unexpectedError")"
+                    IconName="AlertCircleIcon" />
+    </PageShell>
+}
+else
+{
+    <PageShell Title="@L.T("einvoicehistory.title")"
+               Subtitle="@L.T("einvoicehistory.subtitle")">
+
+        @* Stats row — six small KPI cards from the dashboard endpoint.
+            Migrated to canonical <StatCard /> primitive (visual-parity §I5). *@
+        @if (dashboard != null)
+        {
+            <div class="einv-stats-row"
+                 role="group"
+                 aria-label="@L.T("einvoicehistory.title")"
+                 style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--gs-space-3);margin-bottom:var(--gs-space-4);width:100%;">
+                <StatCard Title="@L.T("einvoicehistory.stats.pending")"
+                          Value="@dashboard.Pending.ToString()"
+                          BorderColor="warning" />
+                <StatCard Title="@L.T("einvoicehistory.stats.sent")"
+                          Value="@dashboard.Sent.ToString()"
+                          BorderColor="info" />
+                <StatCard Title="@L.T("einvoicehistory.stats.accepted")"
+                          Value="@dashboard.Accepted.ToString()"
+                          BorderColor="success" />
+                <StatCard Title="@L.T("einvoicehistory.stats.rejected")"
+                          Value="@dashboard.Rejected.ToString()"
+                          BorderColor="danger" />
+                <StatCard Title="@L.T("einvoicehistory.stats.failed")"
+                          Value="@dashboard.Failed.ToString()"
+                          BorderColor="danger" />
+                <StatCard Title="@L.T("einvoicehistory.stats.thisMonth")"
+                          Value="@dashboard.TotalThisMonth.ToString()"
+                          BorderColor="primary" />
+            </div>
+        }
+
+        <div class="einv-filters">
+            <label class="einv-filters__field einv-filters__field--search">
+                <span class="einv-filters__label">@L.T("einvoicehistory.search.button")</span>
+                <input class="gs-input einv-filters__input"
+                       type="search"
+                       inputmode="search"
+                       placeholder="@L.T("einvoicehistory.search.placeholder")"
+                       @bind="searchTerm"
+                       @bind:event="oninput"
+                       @onkeydown="HandleSearchKeyDown"
+                       aria-label="@L.T("einvoicehistory.search.placeholder")" />
+            </label>
+            <label class="einv-filters__field">
+                <span class="einv-filters__label">@L.T("einvoicehistory.filter.status")</span>
+                <select class="gs-input einv-filters__input"
+                        @bind="statusFilter"
+                        @bind:after="OnStatusChanged"
+                        aria-label="@L.T("einvoicehistory.filter.status")">
+                    <option value="">@L.T("einvoicehistory.filter.allStatuses")</option>
+                    <option value="@((int)EInvoiceDocumentStatus.Pending)">@L.T("einvoicehistory.status.pending")</option>
+                    <option value="@((int)EInvoiceDocumentStatus.Sending)">@L.T("einvoicehistory.status.sending")</option>
+                    <option value="@((int)EInvoiceDocumentStatus.Sent)">@L.T("einvoicehistory.status.sent")</option>
+                    <option value="@((int)EInvoiceDocumentStatus.Accepted)">@L.T("einvoicehistory.status.accepted")</option>
+                    <option value="@((int)EInvoiceDocumentStatus.Rejected)">@L.T("einvoicehistory.status.rejected")</option>
+                    <option value="@((int)EInvoiceDocumentStatus.Failed)">@L.T("einvoicehistory.status.failed")</option>
+                    <option value="@((int)EInvoiceDocumentStatus.Cancelled)">@L.T("einvoicehistory.status.cancelled")</option>
+                </select>
+            </label>
+            <label class="einv-filters__field">
+                <span class="einv-filters__label">@L.T("einvoicehistory.filter.dateFrom")</span>
+                <input type="date"
+                       class="gs-input einv-filters__input"
+                       @bind="dateFrom"
+                       @bind:after="OnDateChanged"
+                       aria-label="@L.T("einvoicehistory.filter.dateFrom")" />
+            </label>
+            <label class="einv-filters__field">
+                <span class="einv-filters__label">@L.T("einvoicehistory.filter.dateTo")</span>
+                <input type="date"
+                       class="gs-input einv-filters__input"
+                       @bind="dateTo"
+                       @bind:after="OnDateChanged"
+                       aria-label="@L.T("einvoicehistory.filter.dateTo")" />
+            </label>
+            <div class="einv-filters__actions">
+                <Button Variant="primary" OnClick="Search">@L.T("einvoicehistory.search.button")</Button>
+                @if (HasActiveFilter)
+                {
+                    <Button Variant="ghost" OnClick="ClearFilters">@L.T("common.clear")</Button>
+                }
+            </div>
+        </div>
+
+        <ResponsiveTable Items="visibleItems"
+                         TItem="EInvoiceOutboxDto"
+                         Loading="loading"
+                         RowKey="@(i => (object)i.Id)"
+                         Title="@L.T("einvoicehistory.title")"
+                         SwitchAtPx="1024">
+            <Columns>
+                <Column TItem="EInvoiceOutboxDto" Title="@L.T("einvoicehistory.col.invoiceNumber")">
+                    <Template Context="i">
+                        <span class="einv-mono">@i.InvoiceNumber</span>
+                    </Template>
+                </Column>
+                <Column TItem="EInvoiceOutboxDto" Title="@L.T("einvoicehistory.col.date")" Hide="md">
+                    <Template Context="i">@TurkeyTime.FormatTurkeyDateTime(i.CreatedAt)</Template>
+                </Column>
+                <Column TItem="EInvoiceOutboxDto" Title="@L.T("einvoicehistory.col.recipient")">
+                    <Template Context="i">@(string.IsNullOrEmpty(i.CustomerName) ? "-" : i.CustomerName)</Template>
+                </Column>
+                <Column TItem="EInvoiceOutboxDto" Title="@L.T("einvoicehistory.col.scenario")" Hide="lg">
+                    <Template Context="i">@(string.IsNullOrEmpty(i.Scenario) ? "-" : i.Scenario)</Template>
+                </Column>
+                <Column TItem="EInvoiceOutboxDto" Title="@L.T("einvoicehistory.col.status")" Width="140px">
+                    <Template Context="i">
+                        <span class="@($"gs-badge {GetStatusClass(i.Status)}")"
+                              aria-label="@($"{L.T("einvoicehistory.col.status")}: {GetStatusText(i.Status)}")">
+                            @GetStatusText(i.Status)
+                        </span>
+                    </Template>
+                </Column>
+                <Column TItem="EInvoiceOutboxDto" Title="@L.T("einvoicehistory.col.sentAt")" Hide="lg">
+                    <Template Context="i">@(i.SentAt is { } s ? TurkeyTime.FormatTurkeyDateTime(s) : "-")</Template>
+                </Column>
+                <Column TItem="EInvoiceOutboxDto" Title="@L.T("einvoicehistory.col.response")" Hide="lg">
+                    <Template Context="i">
+                        <span class="einv-response" title="@(i.GibResponseMessage ?? i.LastError)">
+                            @(string.IsNullOrEmpty(i.GibResponseMessage ?? i.LastError) ? "-" : (i.GibResponseMessage ?? i.LastError))
+                        </span>
+                    </Template>
+                </Column>
+                <Column TItem="EInvoiceOutboxDto" Title="@L.T("einvoicehistory.col.actions")" Width="160px" Align="right">
+                    <Template Context="i">
+                        <div class="einv-actions">
+                            <Button Variant="ghost" Size="sm"
+                                    OnClick="@(() => GoToInvoice(i.InvoiceId))"
+                                    AriaLabel="@L.T("einvoicehistory.actions.view")"
+                                    Tooltip="@L.T("einvoicehistory.actions.view")">
+                                <EyeIcon Size="16" />
+                            </Button>
+                            @if (canViewEInvoice)
+                            {
+                                <Button Variant="ghost" Size="sm"
+                                        OnClick="@(() => RefreshStatus(i))"
+                                        Loading="@(refreshingId == i.Id)"
+                                        AriaLabel="@L.T("einvoicehistory.actions.refresh")"
+                                        Tooltip="@L.T("einvoicehistory.actions.refresh")">
+                                    <RefreshIcon Size="16" />
+                                </Button>
+                            }
+                            @if (canSendEInvoice && IsRetryable(i.Status))
+                            {
+                                <Button Variant="ghost" Size="sm"
+                                        OnClick="@(() => ConfirmRetry(i))"
+                                        AriaLabel="@L.T("einvoicehistory.actions.retry")"
+                                        Tooltip="@L.T("einvoicehistory.actions.retry")">
+                                    <RefreshIcon Size="16" />
+                                </Button>
+                            }
+                        </div>
+                    </Template>
+                </Column>
+            </Columns>
+            <MobileCardTemplate Context="i">
+                <div class="einv-mc">
+                    <div class="einv-mc__header">
+                        <span class="einv-mono einv-mc__number">@i.InvoiceNumber</span>
+                        <span class="@($"gs-badge {GetStatusClass(i.Status)}")">@GetStatusText(i.Status)</span>
+                    </div>
+                    <div class="einv-mc__meta">
+                        <span><strong>@L.T("einvoicehistory.col.recipient"):</strong> @(string.IsNullOrEmpty(i.CustomerName) ? "-" : i.CustomerName)</span>
+                        <span><strong>@L.T("einvoicehistory.col.date"):</strong> @TurkeyTime.FormatTurkeyDateTime(i.CreatedAt)</span>
+                        @if (i.SentAt.HasValue)
+                        {
+                            <span><strong>@L.T("einvoicehistory.col.sentAt"):</strong> @TurkeyTime.FormatTurkeyDateTime(i.SentAt.Value)</span>
+                        }
+                        @if (!string.IsNullOrEmpty(i.Scenario))
+                        {
+                            <span><strong>@L.T("einvoicehistory.col.scenario"):</strong> @i.Scenario</span>
+                        }
+                        @{
+                            var responseText = i.GibResponseMessage ?? i.LastError;
+                        }
+                        @if (!string.IsNullOrEmpty(responseText))
+                        {
+                            <span class="einv-mc__response"><strong>@L.T("einvoicehistory.col.response"):</strong> @responseText</span>
+                        }
+                    </div>
+                    <div class="einv-mc__actions">
+                        <Button Variant="ghost" Size="sm" OnClick="@(() => GoToInvoice(i.InvoiceId))">
+                            @L.T("einvoicehistory.actions.view")
+                        </Button>
+                        @if (canViewEInvoice)
+                        {
+                            <Button Variant="ghost" Size="sm"
+                                    Loading="@(refreshingId == i.Id)"
+                                    OnClick="@(() => RefreshStatus(i))">
+                                @L.T("einvoicehistory.actions.refresh")
+                            </Button>
+                        }
+                        @if (canSendEInvoice && IsRetryable(i.Status))
+                        {
+                            <Button Variant="ghost" Size="sm" OnClick="@(() => ConfirmRetry(i))">
+                                @L.T("einvoicehistory.actions.retry")
+                            </Button>
+                        }
+                    </div>
+                </div>
+            </MobileCardTemplate>
+            <EmptyTemplate>
+                <EmptyState Title="@(HasActiveFilter ? L.T("einvoicehistory.empty.search.title") : L.T("einvoicehistory.empty.title"))"
+                            Description="@(HasActiveFilter ? L.T("einvoicehistory.empty.search.desc") : L.T("einvoicehistory.empty.desc"))"
+                            Variant="@(HasActiveFilter ? "search" : "default")">
+                    <Illustration>
+                        @if (HasActiveFilter)
+                        {
+                            <EmptySearchIllustration />
+                        }
+                        else
+                        {
+                            <EmptyInboxIllustration />
+                        }
+                    </Illustration>
+                    <PrimaryAction>
+                        @if (HasActiveFilter)
+                        {
+                            <Button Variant="ghost" OnClick="ClearFilters">@L.T("common.clear")</Button>
+                        }
+                    </PrimaryAction>
+                </EmptyState>
+            </EmptyTemplate>
+        </ResponsiveTable>
+
+        @if (!loading && totalItems > 0)
+        {
+            <Pagination CurrentPage="currentPage"
+                        PageSize="pageSize"
+                        TotalItems="totalItems"
+                        OnPageChanged="OnPageChanged"
+                        OnPageSizeChanged="OnPageSizeChanged" />
+        }
+    </PageShell>
+
+    <ConfirmDialog @ref="_retryConfirm"
+                   Title="@L.T("einvoicehistory.retry.title")"
+                   Message="@_retryMessage"
+                   ConfirmText="@L.T("einvoicehistory.actions.retry")"
+                   CancelText="@L.T("common.cancel")"
+                   Variant="default" />
+}
+
+@code {
+    private EInvoiceDashboardDto? dashboard;
+    private List<EInvoiceOutboxDto> items = new();
+    private List<EInvoiceOutboxDto> visibleItems = new();
+    private bool loading = true;
+
+    // Pagination — server side via ApiService.
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private int totalItems = 0;
+
+    // Filters.
+    private string searchTerm = string.Empty;
+    private string statusFilter = string.Empty;
+    private DateTime? dateFrom;
+    private DateTime? dateTo;
+
+    // Permissions.
+    private bool canViewEInvoice = false;
+    private bool canSendEInvoice = false;
+
+    // Retry / refresh state.
+    private ConfirmDialog? _retryConfirm;
+    private string _retryMessage = string.Empty;
+    private long refreshingId = 0;
+
+    private bool HasActiveFilter =>
+        !string.IsNullOrWhiteSpace(searchTerm) ||
+        !string.IsNullOrEmpty(statusFilter) ||
+        dateFrom.HasValue ||
+        dateTo.HasValue;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        // ÜRN-08: modül kapalıyken doğrudan URL ile açılsa da içerik gösterilmez.
+        canViewEInvoice = Features.EInvoice && PermissionService.HasPermission(p => p.CanViewEInvoice);
+        canSendEInvoice = Features.EInvoice && PermissionService.HasPermission(p => p.CanSendEInvoice);
+
+        if (!canViewEInvoice)
+        {
+            loading = false;
+            return;
+        }
+
+        await LoadDashboard();
+        await Load();
+    }
+
+    private async Task LoadDashboard()
+    {
+        try
+        {
+            dashboard = await ApiService.GetEInvoiceDashboardAsync();
+        }
+        catch
+        {
+            // Stats are non-critical — silently skip if unavailable.
+            dashboard = null;
+        }
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        try
+        {
+            int? statusValue = string.IsNullOrEmpty(statusFilter) ? null : int.Parse(statusFilter);
+            var result = await ApiService.GetEInvoiceListAsync(currentPage, pageSize, statusValue);
+            items = result.Items?.ToList() ?? new List<EInvoiceOutboxDto>();
+            totalItems = result.TotalCount;
+            ApplyClientFilters();
+        }
+        catch (Exception ex)
+        {
+            items = new();
+            visibleItems = new();
+            totalItems = 0;
+            Toasts.Error(UiErrors.Format(ex, L, "einvoicehistory.load", L.T("einvoicehistory.load.error")));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    // Search + date filters are applied client-side over the current page
+    // because the API only supports status filtering. This keeps filters
+    // responsive without requiring API changes.
+    private void ApplyClientFilters()
+    {
+        IEnumerable<EInvoiceOutboxDto> q = items;
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+        {
+            var term = searchTerm.Trim();
+            q = q.Where(i =>
+                (i.InvoiceNumber?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (i.CustomerName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        if (dateFrom.HasValue)
+        {
+            var from = dateFrom.Value.Date;
+            q = q.Where(i => i.CreatedAt >= from);
+        }
+        if (dateTo.HasValue)
+        {
+            var to = dateTo.Value.Date.AddDays(1);
+            q = q.Where(i => i.CreatedAt < to);
+        }
+
+        visibleItems = q.ToList();
+    }
+
+    private async Task Search()
+    {
+        currentPage = 1;
+        await Load();
+    }
+
+    private async Task ClearFilters()
+    {
+        searchTerm = string.Empty;
+        statusFilter = string.Empty;
+        dateFrom = null;
+        dateTo = null;
+        currentPage = 1;
+        await Load();
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search();
+        }
+    }
+
+    private async Task OnStatusChanged()
+    {
+        currentPage = 1;
+        await Load();
+    }
+
+    private void OnDateChanged()
+    {
+        // Date filters are pure client-side; just re-apply over the current page.
+        ApplyClientFilters();
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        currentPage = page;
+        await Load();
+    }
+
+    private async Task OnPageSizeChanged(int size)
+    {
+        pageSize = size;
+        currentPage = 1;
+        await Load();
+    }
+
+    private void GoToInvoice(int invoiceId) =>
+        Navigation.NavigateTo($"/invoices/{invoiceId}");
+
+    private async Task RefreshStatus(EInvoiceOutboxDto item)
+    {
+        if (refreshingId != 0) return;
+        refreshingId = item.Id;
+        try
+        {
+            var status = await ApiService.GetEInvoiceStatusAsync(item.InvoiceId);
+            if (status != null)
+            {
+                item.Status = status.Status;
+                item.SentAt = status.SentAt;
+                item.GibResponseMessage = status.GibResponseMessage;
+                ApplyClientFilters();
+                Toasts.Success(L.T("einvoicehistory.refresh.success"));
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "einvoicehistory.refresh", L.T("einvoicehistory.refresh.error")));
+        }
+        finally
+        {
+            refreshingId = 0;
+        }
+    }
+
+    private async Task ConfirmRetry(EInvoiceOutboxDto item)
+    {
+        if (!canSendEInvoice || _retryConfirm == null) return;
+
+        _retryMessage = L.T("einvoicehistory.retry.confirm").Replace("{number}", item.InvoiceNumber);
+        var ok = await _retryConfirm.ShowAsync();
+        if (!ok) return;
+
+        try
+        {
+            var resp = await ApiService.SendEInvoiceAsync(item.InvoiceId);
+            if (resp == null || !resp.Success)
+            {
+                var err = resp?.Errors is { Count: > 0 } list ? string.Join("; ", list) : string.Empty;
+                Toasts.Error(UiErrors.Format(new Exception(err), L, "einvoicehistory.retry.api", L.T("einvoicehistory.retry.error")));
+            }
+            else
+            {
+                Toasts.Success(L.T("einvoicehistory.retry.success"));
+                await Load();
+                await LoadDashboard();
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "einvoicehistory.retry", L.T("einvoicehistory.retry.error")));
+        }
+    }
+
+    // Batch 6 fix#5 — bilinçli iptal edilen (Cancelled) e-fatura retryable DEĞİL:
+    // yeniden GİB'e gönderim engellenir (sunucu da reddeder). Yalnız gönderilemeyen/
+    // reddedilen durumlar (Failed/Rejected) yeniden gönderilebilir.
+    private static bool IsRetryable(string status) => status switch
+    {
+        "Failed" or "Rejected" => true,
+        _ => false
+    };
+
+    private static string GetStatusClass(string status) => status switch
+    {
+        "Accepted" => "gs-badge--success",
+        "Pending" or "Sending" => "gs-badge--warning",
+        "Sent" => "gs-badge--info",
+        "Rejected" or "Failed" => "gs-badge--danger",
+        "Cancelled" => "gs-badge--secondary",
+        _ => "gs-badge--light"
+    };
+
+    private string GetStatusText(string status) => status switch
+    {
+        "None" => L.T("einvoicehistory.status.none"),
+        "Pending" => L.T("einvoicehistory.status.pending"),
+        "Sending" => L.T("einvoicehistory.status.sending"),
+        "Sent" => L.T("einvoicehistory.status.sent"),
+        "Accepted" => L.T("einvoicehistory.status.accepted"),
+        "Rejected" => L.T("einvoicehistory.status.rejected"),
+        "Failed" => L.T("einvoicehistory.status.failed"),
+        "Cancelled" => L.T("einvoicehistory.status.cancelled"),
+        _ => status
+    };
+}

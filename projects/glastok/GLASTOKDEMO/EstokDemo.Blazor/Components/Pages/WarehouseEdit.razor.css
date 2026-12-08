@@ -1,0 +1,34 @@
+.warehouseedit__section + .warehouseedit__section {
+    margin-top: var(--gs-space-6);
+}
+
+.warehouseedit__section-title {
+    font-size: var(--gs-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--gs-text-muted);
+    text-transform: uppercase;
+    margin: 0 0 var(--gs-space-3) 0;
+}
+
+.warehouseedit__actions {
+    justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+    .warehouseedit__actions {
+        flex-direction: column-reverse;
+        position: sticky;
+        bottom: 0;
+        background: var(--gs-surface);
+        padding: var(--gs-space-3) var(--gs-space-3)
+            calc(var(--gs-space-3) + env(safe-area-inset-bottom, 0px));
+        margin-top: var(--gs-space-4);
+        border-top: 1px solid var(--gs-border);
+    }
+
+    .warehouseedit__actions ::deep .gs-btn {
+        width: 100%;
+        justify-content: center;
+    }
+}

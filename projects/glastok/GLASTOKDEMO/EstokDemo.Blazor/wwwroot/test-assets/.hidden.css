@@ -1,0 +1,4 @@
+/* Security test fixture: this existing dotfile must never be served. */
+.hidden-fixture {
+    display: none;
+}

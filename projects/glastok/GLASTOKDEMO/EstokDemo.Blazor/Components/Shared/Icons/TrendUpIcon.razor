@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@Size"
+     viewBox="0 0 24 24" fill="none"
+     stroke="@Color" stroke-width="@StrokeWidth"
+     stroke-linecap="round" stroke-linejoin="round"
+     class="@CssClass">
+    <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/>
+    <polyline points="16 7 22 7 22 13"/>
+</svg>
+
+@code {
+    [Parameter] public int Size { get; set; } = 24;
+    [Parameter] public string Color { get; set; } = "currentColor";
+    [Parameter] public int StrokeWidth { get; set; } = 2;
+    [Parameter] public string? CssClass { get; set; }
+}

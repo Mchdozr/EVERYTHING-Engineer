@@ -1,0 +1,766 @@
+@page "/reports/advanced"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Blazor.Components.Shared
+@using EstokDemo.Shared.Services
+@using Microsoft.AspNetCore.Components
+@using System.Globalization
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject NavigationManager NavigationManager
+@implements IDisposable
+
+<PageTitle>@L.T("advancedreports.title") - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@L.T("advancedreports.title")"
+           Subtitle="@L.T("advancedreports.subtitle")">
+
+    @if (errorMessage != null)
+    {
+        <AlertBox Variant="danger" Dismissible="true" OnDismiss="() => errorMessage = null"
+                  CssClass="advancedreports__alert">
+            <div class="gs-flex gs-align-center gs-gap-3">
+                <span>@errorMessage</span>
+                <Button Variant="outline" Size="sm" OnClick="RetryCurrentTab">
+                    <IconLeft><RefreshIcon Size="14" /></IconLeft>
+                    <ChildContent>@L.T("common.retry")</ChildContent>
+                </Button>
+            </div>
+        </AlertBox>
+    }
+
+    <Tabs ActiveKey="@activeTab"
+          OnTabChanged="OnTabChanged"
+          Variant="underline"
+          ResponsiveMode="scroll">
+
+        @* ----- TRENDS TAB ----- *@
+        <Tab Key="trends" Title="@L.T("advancedreports.tab.trends")">
+            <Icon><ChartLineIcon Size="18" /></Icon>
+            <ChildContent>
+                <DashboardCard Title="@L.T("advancedreports.filter.title")" CssClass="advancedreports__filters-card">
+                    <div class="advancedreports__filters">
+                        <FormField Label="@L.T("advancedreports.filter.days")"
+                                   HelpText="@L.T("advancedreports.filter.daysHint")">
+                            @* Batch 6 fix#9 — tarih aralığı girilince Gün alanı yok sayılır (sunucu
+                               tarih önceliğini uygular); kullanıcıya görsel olarak bildir + devre dışı bırak. *@
+                            <InputNumber @bind-Value="trendDays" class="gs-input" min="1" max="365"
+                                         disabled="@(trendStartDate.HasValue || trendEndDate.HasValue)" />
+                        </FormField>
+                        <FormField Label="@L.T("advancedreports.filter.dateFrom")">
+                            <InputDate @bind-Value="trendStartDate" class="gs-input" />
+                        </FormField>
+                        <FormField Label="@L.T("advancedreports.filter.dateTo")">
+                            <InputDate @bind-Value="trendEndDate" class="gs-input" />
+                        </FormField>
+                        <div class="advancedreports__filter-action">
+                            <Button Variant="primary" OnClick="LoadTrends" Disabled="@loading">
+                                @L.T("advancedreports.filter.apply")
+                            </Button>
+                        </div>
+                    </div>
+                </DashboardCard>
+
+                <p class="advancedreports__note">@L.T("advancedreports.note.salesBasis")</p>
+
+                <ResponsiveTable Items="@salesTrends"
+                                 TItem="SalesTrendReportDto"
+                                 Loading="@loading"
+                                 RowKey="@(t => (object)t.Date)"
+                                 Caption="@L.T("advancedreports.tab.trends")">
+                    <Columns>
+                        @* Date zaten Türkiye takvim günü (FON-11); saat dilimi dönüşümü yapılmaz. *@
+                        <Column TItem="SalesTrendReportDto" Title="@L.T("advancedreports.col.date")">
+                            <Template Context="t">
+                                <span class="gs-mono">@t.Date.ToString("dd.MM.yyyy")</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="SalesTrendReportDto" Title="@L.T("advancedreports.col.invoices")" Align="right">
+                            <Template Context="t">@t.InvoiceCount</Template>
+                        </Column>
+                        <Column TItem="SalesTrendReportDto" Title="@L.T("advancedreports.col.quantity")" Align="right">
+                            <Template Context="t">
+                                <span class="gs-mono">@t.TotalQuantity.Qty()</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="SalesTrendReportDto" Title="@L.T("advancedreports.col.value")" Align="right">
+                            <Template Context="t">
+                                <span class="gs-mono gs-text-bold">@FormatCurrency(t.TotalValue)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="SalesTrendReportDto" Title="@L.T("advancedreports.col.movement")"
+                                Align="right" Hide="md">
+                            <Template Context="t">@t.TotalMovements</Template>
+                        </Column>
+                        <Column TItem="SalesTrendReportDto" Title="@L.T("advancedreports.col.in")" Align="center">
+                            <Template Context="t">
+                                <Badge Text="@t.InQuantity.Qty()" Variant="success" Size="sm" />
+                            </Template>
+                        </Column>
+                        <Column TItem="SalesTrendReportDto" Title="@L.T("advancedreports.col.out")" Align="center">
+                            <Template Context="t">
+                                <Badge Text="@t.OutQuantity.Qty()" Variant="danger" Size="sm" />
+                            </Template>
+                        </Column>
+                    </Columns>
+                    <MobileCardTemplate Context="t">
+                        <div class="advancedreports__mc">
+                            <div class="advancedreports__mc-head">
+                                <strong class="advancedreports__mc-name gs-mono">@t.Date.ToString("dd.MM.yyyy")</strong>
+                                <span class="gs-mono gs-text-bold">@FormatCurrency(t.TotalValue)</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.invoices") / @L.T("advancedreports.col.quantity")</span>
+                                <span class="gs-mono">@t.InvoiceCount / @t.TotalQuantity.Qty()</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.in") / @L.T("advancedreports.col.out")</span>
+                                <span class="advancedreports__mc-badges">
+                                    <Badge Text="@t.InQuantity.Qty()" Variant="success" Size="sm" />
+                                    <Badge Text="@t.OutQuantity.Qty()" Variant="danger" Size="sm" />
+                                </span>
+                            </div>
+                        </div>
+                    </MobileCardTemplate>
+                    <EmptyTemplate>
+                        <EmptyState Title="@L.T("advancedreports.empty.title")"
+                                    Description="@L.T("advancedreports.empty.desc")"
+                                    IconName="PackageIcon" />
+                    </EmptyTemplate>
+                </ResponsiveTable>
+            </ChildContent>
+        </Tab>
+
+        @* ----- TOP-SELLING TAB ----- *@
+        <Tab Key="top-selling" Title="@L.T("advancedreports.tab.topSelling")">
+            <Icon><TrendUpIcon Size="18" /></Icon>
+            <ChildContent>
+                <DashboardCard Title="@L.T("advancedreports.filter.title")" CssClass="advancedreports__filters-card">
+                    <div class="advancedreports__filters">
+                        <FormField Label="@L.T("advancedreports.filter.topN")">
+                            <InputNumber @bind-Value="topCount" class="gs-input" min="1" max="100" />
+                        </FormField>
+                        <FormField Label="@L.T("advancedreports.filter.dateFrom")">
+                            <InputDate @bind-Value="topStartDate" class="gs-input" />
+                        </FormField>
+                        <FormField Label="@L.T("advancedreports.filter.dateTo")">
+                            <InputDate @bind-Value="topEndDate" class="gs-input" />
+                        </FormField>
+                        <div class="advancedreports__filter-action">
+                            <Button Variant="primary" OnClick="LoadTopSelling" Disabled="@loading">
+                                @L.T("advancedreports.filter.apply")
+                            </Button>
+                        </div>
+                    </div>
+                </DashboardCard>
+
+                <p class="advancedreports__note">@L.T("advancedreports.note.salesBasis")</p>
+
+                <ResponsiveTable Items="@topSellingProducts"
+                                 TItem="TopSellingProductDto"
+                                 Loading="@loading"
+                                 RowKey="@(p => (object)p.ProductId)"
+                                 Caption="@L.T("advancedreports.tab.topSelling")">
+                    <Columns>
+                        <Column TItem="TopSellingProductDto" Title="@L.T("advancedreports.col.rank")"
+                                Align="center" Width="80px">
+                            <Template Context="p">
+                                <span class="gs-mono gs-text-bold">#@(GetRank(p))</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="TopSellingProductDto" Title="@L.T("advancedreports.col.productCode")" Hide="md">
+                            <Template Context="p">
+                                <span class="gs-mono">@p.ProductCode</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="TopSellingProductDto" Title="@L.T("advancedreports.col.productName")">
+                            <Template Context="p">
+                                <span class="gs-text-bold">@p.ProductName</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="TopSellingProductDto" Title="@L.T("advancedreports.col.category")" Hide="lg">
+                            <Template Context="p">
+                                <span class="gs-text-muted">@(p.CategoryName ?? "-")</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="TopSellingProductDto" Title="@L.T("advancedreports.col.totalSales")" Align="right">
+                            <Template Context="p">
+                                <Badge Text="@p.TotalSold.Qty()" Variant="primary" Size="sm" />
+                            </Template>
+                        </Column>
+                        <Column TItem="TopSellingProductDto" Title="@L.T("advancedreports.col.totalRevenue")" Align="right">
+                            <Template Context="p">
+                                <span class="gs-mono gs-text-bold gs-text-success">@FormatCurrency(p.TotalRevenue)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="TopSellingProductDto" Title="@L.T("advancedreports.col.invoiceLines")" Align="right" Hide="md">
+                            <Template Context="p">
+                                <span class="gs-text-muted">@p.MovementCount</span>
+                            </Template>
+                        </Column>
+                    </Columns>
+                    <MobileCardTemplate Context="p">
+                        <div class="advancedreports__mc">
+                            <div class="advancedreports__mc-head">
+                                <strong class="advancedreports__mc-name">
+                                    <span class="gs-mono advancedreports__mc-rank">#@(GetRank(p))</span>
+                                    @p.ProductName
+                                </strong>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.productCode")</span>
+                                <span class="gs-mono">@p.ProductCode</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.category")</span>
+                                <span class="gs-text-muted">@(p.CategoryName ?? "-")</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.totalSales")</span>
+                                <Badge Text="@p.TotalSold.Qty()" Variant="primary" Size="sm" />
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.totalRevenue")</span>
+                                <span class="gs-mono gs-text-bold gs-text-success">@FormatCurrency(p.TotalRevenue)</span>
+                            </div>
+                        </div>
+                    </MobileCardTemplate>
+                    <EmptyTemplate>
+                        <EmptyState Title="@L.T("advancedreports.empty.title")"
+                                    Description="@L.T("advancedreports.empty.desc")"
+                                    IconName="PackageIcon" />
+                    </EmptyTemplate>
+                </ResponsiveTable>
+            </ChildContent>
+        </Tab>
+
+        @* ----- PROFITABILITY TAB ----- *@
+        <Tab Key="profitability" Title="@L.T("advancedreports.tab.profitability")">
+            <Icon><ChartBarIcon Size="18" /></Icon>
+            <ChildContent>
+                <DashboardCard Title="@L.T("advancedreports.filter.title")" CssClass="advancedreports__filters-card">
+                    <div class="advancedreports__filters">
+                        <div class="advancedreports__filter-action">
+                            <Button Variant="primary" OnClick="LoadProfitability" Disabled="@loading">
+                                <IconLeft><RefreshIcon Size="14" /></IconLeft>
+                                <ChildContent>@L.T("advancedreports.filter.apply")</ChildContent>
+                            </Button>
+                        </div>
+                    </div>
+                </DashboardCard>
+
+                <p class="advancedreports__note">@L.T("advancedreports.note.profitBasis")</p>
+
+                <ResponsiveTable Items="@profitabilityReports"
+                                 TItem="ProfitabilityReportDto"
+                                 Loading="@loading"
+                                 RowKey="@(r => (object)r.ProductId)"
+                                 Caption="@L.T("advancedreports.tab.profitability")">
+                    <Columns>
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.productCode")" Hide="md">
+                            <Template Context="r">
+                                <span class="gs-mono gs-text-bold">@r.ProductCode</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.productName")"
+                                Field="@(r => r.ProductName)" />
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.category")" Hide="lg">
+                            <Template Context="r">
+                                <span class="gs-text-muted">@(r.CategoryName ?? "-")</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.unitPrice")" Align="right" Hide="md">
+                            <Template Context="r">
+                                <span class="gs-mono">@FormatCurrency(r.UnitPrice)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.totalSales")" Align="right">
+                            <Template Context="r">@r.TotalSold.Qty()</Template>
+                        </Column>
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.totalRevenue")" Align="right">
+                            <Template Context="r">
+                                <span class="gs-mono gs-text-bold gs-text-success">@FormatCurrency(r.TotalRevenue)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.avgPrice")" Align="right" Hide="lg">
+                            <Template Context="r">
+                                <span class="gs-mono">@FormatCurrency(r.AveragePrice)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.stock")" Align="right" Hide="md">
+                            <Template Context="r">@r.CurrentStock.Qty()</Template>
+                        </Column>
+                        <Column TItem="ProfitabilityReportDto" Title="@L.T("advancedreports.col.stockValue")" Align="right">
+                            <Template Context="r">
+                                <span class="gs-mono">@FormatCurrency(r.StockValue)</span>
+                            </Template>
+                        </Column>
+                    </Columns>
+                    <MobileCardTemplate Context="r">
+                        <div class="advancedreports__mc">
+                            <div class="advancedreports__mc-head">
+                                <strong class="advancedreports__mc-name">@r.ProductName</strong>
+                                <span class="gs-mono advancedreports__mc-meta">@r.ProductCode</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.category")</span>
+                                <span class="gs-text-muted">@(r.CategoryName ?? "-")</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.unitPrice")</span>
+                                <span class="gs-mono">@FormatCurrency(r.UnitPrice)</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.totalSales")</span>
+                                <span class="gs-mono">@r.TotalSold.Qty()</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.totalRevenue")</span>
+                                <span class="gs-mono gs-text-bold gs-text-success">@FormatCurrency(r.TotalRevenue)</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.stock")</span>
+                                <span class="gs-mono">@r.CurrentStock.Qty()</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.stockValue")</span>
+                                <span class="gs-mono">@FormatCurrency(r.StockValue)</span>
+                            </div>
+                        </div>
+                    </MobileCardTemplate>
+                    <EmptyTemplate>
+                        <EmptyState Title="@L.T("advancedreports.empty.title")"
+                                    Description="@L.T("advancedreports.empty.desc")"
+                                    IconName="PackageIcon" />
+                    </EmptyTemplate>
+                </ResponsiveTable>
+                @if (!loading && profitabilityTotal > 0)
+                {
+                    <Pagination CurrentPage="profitabilityPage"
+                                PageSize="profitabilityPageSize"
+                                TotalItems="profitabilityTotal"
+                                OnPageChanged="OnProfitabilityPageChanged"
+                                OnPageSizeChanged="OnProfitabilityPageSizeChanged" />
+                }
+            </ChildContent>
+        </Tab>
+
+        @* ----- AGING TAB ----- *@
+        <Tab Key="aging" Title="@L.T("advancedreports.tab.aging")">
+            <Icon><PackageIcon Size="18" /></Icon>
+            <ChildContent>
+                <DashboardCard Title="@L.T("advancedreports.filter.title")" CssClass="advancedreports__filters-card">
+                    <div class="advancedreports__filters">
+                        <FormField Label="@L.T("advancedreports.col.warehouse")">
+                            <InputSelect @bind-Value="agingWarehouseId"
+                                         @bind-Value:after="OnAgingWarehouseChanged"
+                                         class="gs-input">
+                                <option value="">@L.T("common.all")</option>
+                                @foreach (var warehouse in warehouses)
+                                {
+                                    <option value="@warehouse.Id">@warehouse.Name</option>
+                                }
+                            </InputSelect>
+                        </FormField>
+                        <div class="advancedreports__filter-action">
+                            <Button Variant="primary" OnClick="LoadAging" Disabled="@loading">
+                                <IconLeft><RefreshIcon Size="14" /></IconLeft>
+                                <ChildContent>@L.T("advancedreports.filter.apply")</ChildContent>
+                            </Button>
+                        </div>
+                    </div>
+                </DashboardCard>
+
+                <ResponsiveTable Items="@stockAgingReports"
+                                 TItem="StockAgingReportDto"
+                                 Loading="@loading"
+                                 RowKey="@(r => (object)$"{r.ProductId}-{r.WarehouseId}")"
+                                 Caption="@L.T("advancedreports.tab.aging")">
+                    <Columns>
+                        <Column TItem="StockAgingReportDto" Title="@L.T("advancedreports.col.productCode")" Hide="md">
+                            <Template Context="r">
+                                <span class="gs-mono gs-text-bold">@r.ProductCode</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="StockAgingReportDto" Title="@L.T("advancedreports.col.productName")"
+                                Field="@(r => r.ProductName)" />
+                        <Column TItem="StockAgingReportDto" Title="@L.T("advancedreports.col.warehouse")" Hide="md"
+                                Field="@(r => r.WarehouseName)" />
+                        <Column TItem="StockAgingReportDto" Title="@L.T("advancedreports.col.quantity")" Align="right">
+                            <Template Context="r">@r.Quantity.Qty()</Template>
+                        </Column>
+                        <Column TItem="StockAgingReportDto" Title="@L.T("advancedreports.col.lastEntry")" Hide="lg">
+                            <Template Context="r">
+                                <span class="gs-mono">@(r.LastInDate is { } lid ? TurkeyTime.FormatTurkeyDate(lid) : "-")</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="StockAgingReportDto" Title="@L.T("advancedreports.col.daysInStock")" Align="center">
+                            <Template Context="r">
+                                <Badge Text="@($"{r.DaysInStock} {L.T("advancedreports.col.daysInStock")}")"
+                                       Variant="@AgingDayVariant(r.DaysInStock)"
+                                       Size="sm" />
+                            </Template>
+                        </Column>
+                        <Column TItem="StockAgingReportDto" Title="@L.T("advancedreports.col.aging")" Align="center">
+                            <Template Context="r">
+                                <Badge Text="@LocalizeAgingCategory(r.AgingCategory)"
+                                       Variant="@AgingCategoryVariant(r.AgingCategory)"
+                                       Size="sm" />
+                            </Template>
+                        </Column>
+                    </Columns>
+                    <MobileCardTemplate Context="r">
+                        <div class="advancedreports__mc">
+                            <div class="advancedreports__mc-head">
+                                <strong class="advancedreports__mc-name">@r.ProductName</strong>
+                                <span class="gs-mono advancedreports__mc-meta">@r.ProductCode</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.warehouse")</span>
+                                <span>@r.WarehouseName</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.quantity")</span>
+                                <span class="gs-mono">@r.Quantity.Qty()</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.lastEntry")</span>
+                                <span class="gs-mono">@(r.LastInDate is { } lid ? TurkeyTime.FormatTurkeyDate(lid) : "-")</span>
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.daysInStock")</span>
+                                <Badge Text="@($"{r.DaysInStock} {L.T("advancedreports.col.daysInStock")}")"
+                                       Variant="@AgingDayVariant(r.DaysInStock)"
+                                       Size="sm" />
+                            </div>
+                            <div class="advancedreports__mc-row">
+                                <span class="advancedreports__mc-label">@L.T("advancedreports.col.aging")</span>
+                                <Badge Text="@LocalizeAgingCategory(r.AgingCategory)"
+                                       Variant="@AgingCategoryVariant(r.AgingCategory)"
+                                       Size="sm" />
+                            </div>
+                        </div>
+                    </MobileCardTemplate>
+                    <EmptyTemplate>
+                        <EmptyState Title="@L.T("advancedreports.empty.title")"
+                                    Description="@L.T("advancedreports.empty.desc")"
+                                    IconName="PackageIcon" />
+                    </EmptyTemplate>
+                </ResponsiveTable>
+                @if (!loading && agingTotal > 0)
+                {
+                    <Pagination CurrentPage="agingPage"
+                                PageSize="agingPageSize"
+                                TotalItems="agingTotal"
+                                OnPageChanged="OnAgingPageChanged"
+                                OnPageSizeChanged="OnAgingPageSizeChanged" />
+                }
+            </ChildContent>
+        </Tab>
+
+    </Tabs>
+</PageShell>
+
+@code {
+    private string activeTab = "trends";
+    private bool loading = false;
+    private string? errorMessage;
+
+    private List<SalesTrendReportDto> salesTrends = new();
+    private int trendDays = 30;
+    private DateTime? trendStartDate;
+    private DateTime? trendEndDate;
+
+    private List<TopSellingProductDto> topSellingProducts = new();
+    private int topCount = 10;
+    private DateTime? topStartDate;
+    private DateTime? topEndDate;
+
+    private List<ProfitabilityReportDto> profitabilityReports = new();
+    private List<StockAgingReportDto> stockAgingReports = new();
+    private List<WarehouseDto> warehouses = new();
+    private int profitabilityPage = 1;
+    private int profitabilityTotal;
+    private int agingPage = 1;
+    private int agingTotal;
+    private int profitabilityPageSize = 50;
+    private int agingPageSize = 50;
+    private int? agingWarehouseId;
+    private readonly LatestRequestGate trendsRequestGate = new();
+    private readonly LatestRequestGate topSellingRequestGate = new();
+    private readonly LatestRequestGate profitabilityRequestGate = new();
+    private readonly LatestRequestGate agingRequestGate = new();
+
+    // Culture is now resolved per-call via LocalizationService.GetCulture() to honour the user's language
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        if (!PermissionService.HasPermission(p => p.CanViewAdvancedReports))
+        {
+            NavigationManager.NavigateTo("/", forceLoad: false);
+            return;
+        }
+
+        warehouses = await ApiService.GetWarehousesAsync();
+        await LoadTrends();
+    }
+
+    private async Task OnTabChanged(string newKey)
+    {
+        if (string.Equals(activeTab, newKey, StringComparison.Ordinal)) return;
+        InvalidateAllRequests();
+        activeTab = newKey;
+        errorMessage = null;
+        StateHasChanged();
+
+        switch (activeTab)
+        {
+            case "trends":
+                await LoadTrends();
+                break;
+            case "top-selling":
+                await LoadTopSelling();
+                break;
+            case "profitability":
+                await LoadProfitability();
+                break;
+            case "aging":
+                await LoadAging();
+                break;
+        }
+    }
+
+    private async Task LoadTrends()
+    {
+        var request = trendsRequestGate.Begin();
+        try
+        {
+            loading = true;
+            errorMessage = null;
+            salesTrends = new();
+            StateHasChanged();
+            var result = await ApiService.GetSalesTrendsAsync(
+                trendStartDate, trendEndDate, trendDays, request.CancellationToken);
+            if (!trendsRequestGate.IsCurrent(request))
+                return;
+            salesTrends = result;
+        }
+        catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!trendsRequestGate.IsCurrent(request))
+                return;
+            salesTrends = new();
+            errorMessage = UiErrors.Format(ex, L, "advancedreports.load", L.T("advancedreports.load.error"));
+        }
+        finally
+        {
+            if (trendsRequestGate.IsCurrent(request))
+            {
+                loading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task LoadTopSelling()
+    {
+        var request = topSellingRequestGate.Begin();
+        try
+        {
+            loading = true;
+            errorMessage = null;
+            topSellingProducts = new();
+            StateHasChanged();
+            var result = await ApiService.GetTopSellingProductsAsync(
+                topCount, topStartDate, topEndDate, request.CancellationToken);
+            if (!topSellingRequestGate.IsCurrent(request))
+                return;
+            topSellingProducts = result;
+        }
+        catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!topSellingRequestGate.IsCurrent(request))
+                return;
+            topSellingProducts = new();
+            errorMessage = UiErrors.Format(ex, L, "advancedreports.load", L.T("advancedreports.load.error"));
+        }
+        finally
+        {
+            if (topSellingRequestGate.IsCurrent(request))
+            {
+                loading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task LoadProfitability()
+    {
+        var request = profitabilityRequestGate.Begin();
+        try
+        {
+            loading = true;
+            errorMessage = null;
+            profitabilityReports = new();
+            StateHasChanged();
+            var result = await ApiService.GetProfitabilityPageAsync(
+                profitabilityPage, profitabilityPageSize, request.CancellationToken);
+            if (!profitabilityRequestGate.IsCurrent(request))
+                return;
+            profitabilityReports = result.Items;
+            profitabilityTotal = result.TotalCount;
+        }
+        catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!profitabilityRequestGate.IsCurrent(request))
+                return;
+            profitabilityReports = new();
+            errorMessage = UiErrors.Format(ex, L, "advancedreports.load", L.T("advancedreports.load.error"));
+        }
+        finally
+        {
+            if (profitabilityRequestGate.IsCurrent(request))
+            {
+                loading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task LoadAging()
+    {
+        var request = agingRequestGate.Begin();
+        try
+        {
+            loading = true;
+            errorMessage = null;
+            stockAgingReports = new();
+            StateHasChanged();
+            var result = await ApiService.GetStockAgingPageAsync(
+                agingPage, agingPageSize, agingWarehouseId, request.CancellationToken);
+            if (!agingRequestGate.IsCurrent(request))
+                return;
+            stockAgingReports = result.Items;
+            agingTotal = result.TotalCount;
+        }
+        catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            if (!agingRequestGate.IsCurrent(request))
+                return;
+            stockAgingReports = new();
+            errorMessage = UiErrors.Format(ex, L, "advancedreports.load", L.T("advancedreports.load.error"));
+        }
+        finally
+        {
+            if (agingRequestGate.IsCurrent(request))
+            {
+                loading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task OnAgingWarehouseChanged()
+    {
+        agingPage = 1;
+        await LoadAging();
+    }
+
+    private async Task RetryCurrentTab()
+    {
+        switch (activeTab)
+        {
+            case "trends": await LoadTrends(); break;
+            case "top-selling": await LoadTopSelling(); break;
+            case "profitability": await LoadProfitability(); break;
+            case "aging": await LoadAging(); break;
+        }
+    }
+
+    private async Task OnProfitabilityPageChanged(int page)
+    {
+        profitabilityPage = page;
+        await LoadProfitability();
+    }
+
+    private async Task OnProfitabilityPageSizeChanged(int size)
+    {
+        profitabilityPageSize = size;
+        profitabilityPage = 1;
+        await LoadProfitability();
+    }
+
+    private async Task OnAgingPageChanged(int page)
+    {
+        agingPage = page;
+        await LoadAging();
+    }
+
+    private async Task OnAgingPageSizeChanged(int size)
+    {
+        agingPageSize = size;
+        agingPage = 1;
+        await LoadAging();
+    }
+
+    private string FormatCurrency(decimal value) => L.FormatCurrency(value);
+
+    private int GetRank(TopSellingProductDto p)
+    {
+        var idx = topSellingProducts.IndexOf(p);
+        return idx < 0 ? 0 : idx + 1;
+    }
+
+    private static string AgingDayVariant(int days) =>
+        days < 30 ? "success" :
+        days < 90 ? "primary" :
+        days < 180 ? "warning" : "danger";
+
+    private static string AgingCategoryVariant(string category) => category switch
+    {
+        "Yeni" => "success",
+        "Orta" => "primary",
+        "Eski" => "warning",
+        _ => "danger"
+    };
+
+    private string LocalizeAgingCategory(string category) => category switch
+    {
+        "Yeni" => L.T("advancedreports.aging.new"),
+        "Orta" => L.T("advancedreports.aging.medium"),
+        "Eski" => L.T("advancedreports.aging.old"),
+        "Cok Eski" => L.T("advancedreports.aging.veryOld"),
+        "Çok Eski" => L.T("advancedreports.aging.veryOld"),
+        _ => category
+    };
+
+    public void Dispose()
+    {
+        trendsRequestGate.Dispose();
+        topSellingRequestGate.Dispose();
+        profitabilityRequestGate.Dispose();
+        agingRequestGate.Dispose();
+    }
+
+    private void InvalidateAllRequests()
+    {
+        trendsRequestGate.Invalidate();
+        topSellingRequestGate.Invalidate();
+        profitabilityRequestGate.Invalidate();
+        agingRequestGate.Invalidate();
+    }
+}

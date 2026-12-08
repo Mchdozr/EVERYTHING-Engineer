@@ -1,0 +1,332 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject DashboardService Dashboard
+@implements IDisposable
+
+<PageTitle>Ops Desk</PageTitle>
+
+<div class="dash">
+    <header class="dash-header">
+        <div>
+            <p class="eyebrow">Alpaca Paper · Ops Desk</p>
+            <h1>@_model?.State.StrategyName ?? "Bot"</h1>
+        </div>
+        <div class="header-meta">
+            <span class="pill live">PAPER</span>
+            <span class="pill @(_model?.State.MarketOpen == true ? "ok" : "skip")">
+                @(_model?.State.MarketOpen == true ? "MARKET OPEN" : "MARKET CLOSED")
+            </span>
+            <span class="muted">@(_model?.State.LastCycleUtc?.ToLocalTime().ToString("HH:mm:ss") ?? "--:--:--")</span>
+        </div>
+    </header>
+
+    @if (_model is null)
+    {
+        <p class="muted">Yükleniyor...</p>
+    }
+    else
+    {
+        <section class="controls">
+            <button class="btn @(_model.State.TradingEnabled ? "danger" : "ok")" @onclick="ToggleKillAsync">
+                @(_model.State.TradingEnabled ? "KILL SWITCH · BOTU DURDUR" : "BOTU AÇ")
+            </button>
+            <button class="btn ghost" @onclick="RequestBacktestAsync" disabled="@_backtestBusy">
+                @(_backtestBusy ? "Öğrenme istenildi..." : "Backtest + Öğren")
+            </button>
+            @if (!string.IsNullOrWhiteSpace(_model.State.HaltReason))
+            {
+                <span class="halt">@_model.State.HaltReason</span>
+            }
+        </section>
+
+        <section class="metrics">
+            <div class="metric">
+                <span class="label">Equity</span>
+                <strong>@FormatMoney(_model.LatestEquity?.Equity)</strong>
+            </div>
+            <div class="metric">
+                <span class="label">Gün PnL</span>
+                <strong class="@PnlClass(_model.Performance.DayPnlPercent)">@FormatPct(_model.Performance.DayPnlPercent)</strong>
+            </div>
+            <div class="metric">
+                <span class="label">Max DD</span>
+                <strong>@FormatPct(_model.Performance.MaxDrawdownPercent)</strong>
+            </div>
+            <div class="metric">
+                <span class="label">Win rate</span>
+                <strong>@FormatPct(_model.Performance.WinRate)</strong>
+            </div>
+            <div class="metric">
+                <span class="label">Profit factor</span>
+                <strong>@_model.Performance.ProfitFactor.ToString("0.00")</strong>
+            </div>
+            <div class="metric">
+                <span class="label">Açık pozisyon</span>
+                <strong>@_model.Positions.Count</strong>
+            </div>
+        </section>
+
+        <section class="panel">
+            <h2>Equity eğrisi</h2>
+            @if (_model.EquityHistory.Count < 2)
+            {
+                <p class="muted">Henüz yeterli kayıt yok.</p>
+            }
+            else
+            {
+                <svg class="equity-svg" viewBox="0 0 100 40" preserveAspectRatio="none">
+                    <polyline fill="none" stroke="currentColor" stroke-width="0.6" points="@EquityPoints()" />
+                </svg>
+            }
+        </section>
+
+        <div class="grid-2">
+            <section class="panel">
+                <h2>Açık pozisyonlar</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Sembol</th>
+                                <th>Adet</th>
+                                <th>Giriş</th>
+                                <th>Fiyat</th>
+                                <th>PnL</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @if (_model.Positions.Count == 0)
+                        {
+                            <tr><td colspan="5" class="muted">Açık pozisyon yok</td></tr>
+                        }
+                        else
+                        {
+                            @foreach (var p in _model.Positions)
+                            {
+                                <tr>
+                                    <td>@p.Symbol</td>
+                                    <td>@p.Quantity.ToString("0")</td>
+                                    <td>@p.AvgEntryPrice.ToString("C")</td>
+                                    <td>@p.CurrentPrice.ToString("C")</td>
+                                    <td class="@(p.UnrealizedPl >= 0 ? "pos" : "neg")">@p.UnrealizedPl.ToString("C")</td>
+                                </tr>
+                            }
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2>Son backtest</h2>
+                @if (_model.Backtest is null)
+                {
+                    <p class="muted">Henüz backtest yok. Butona bas; Worker bir sonraki cycle’da çalıştırır.</p>
+                }
+                else
+                {
+                    <div class="bt-grid">
+                        <div><span class="label">Return</span><strong class="@PnlClass(_model.Backtest.TotalReturnPercent)">@FormatPct(_model.Backtest.TotalReturnPercent)</strong></div>
+                        <div><span class="label">Max DD</span><strong>@FormatPct(_model.Backtest.MaxDrawdownPercent)</strong></div>
+                        <div><span class="label">Trades</span><strong>@_model.Backtest.TradeCount</strong></div>
+                        <div><span class="label">Win rate</span><strong>@FormatPct(_model.Backtest.WinRate)</strong></div>
+                        <div><span class="label">PF</span><strong>@_model.Backtest.ProfitFactor.ToString("0.00")</strong></div>
+                        <div><span class="label">Zaman</span><strong>@_model.Backtest.TimestampUtc.ToLocalTime().ToString("MM-dd HH:mm")</strong></div>
+                    </div>
+                    <p class="muted tiny">@_model.Backtest.Message</p>
+                }
+            </section>
+        </div>
+
+        <div class="grid-2">
+            <section class="panel">
+                <h2>İşlemler</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Zaman</th>
+                                <th>Sembol</th>
+                                <th>Olay</th>
+                                <th>Adet</th>
+                                <th>Fiyat</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var trade in _model.Trades)
+                        {
+                            <tr>
+                                <td>@trade.TimestampUtc.ToLocalTime().ToString("MM-dd HH:mm")</td>
+                                <td>@trade.Symbol</td>
+                                <td><span class="tag @trade.EventType.ToLowerInvariant()">@trade.EventType</span></td>
+                                <td>@(trade.Quantity?.ToString("0") ?? "-")</td>
+                                <td>@(trade.Price?.ToString("C") ?? "-")</td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="panel">
+                <h2>Sinyaller</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Zaman</th>
+                                <th>Sembol</th>
+                                <th>Yön</th>
+                                <th>Durum</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var signal in _model.Signals)
+                        {
+                            <tr>
+                                <td>@signal.TimestampUtc.ToLocalTime().ToString("MM-dd HH:mm")</td>
+                                <td>@signal.Symbol</td>
+                                <td>@signal.Side</td>
+                                <td>
+                                    @if (signal.Executed)
+                                    {
+                                        <span class="tag ok" title="@signal.Reason">Uygulandı</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="tag skip" title="@(signal.RejectionReason ?? signal.Reason)">Atlandı</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <section class="panel">
+            <h2>Öz-öğrenme dersleri</h2>
+            @if (_model.Lessons.Count == 0)
+            {
+                <p class="muted">Henüz ders yok. Bot backtest sonrası kendi sonuçlarından sonuç çıkarıp parametre dener.</p>
+            }
+            else
+            {
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Zaman</th>
+                                <th>Sonuç</th>
+                                <th>Getiri</th>
+                                <th>PF</th>
+                                <th>Durum</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        @foreach (var lesson in _model.Lessons)
+                        {
+                            <tr>
+                                <td>@lesson.TimestampUtc.ToLocalTime().ToString("MM-dd HH:mm")</td>
+                                <td title="@lesson.ActionTaken">@lesson.Conclusion</td>
+                                <td>
+                                    <span class="@PnlClass(lesson.BeforeReturn)">@FormatPct(lesson.BeforeReturn)</span>
+                                    →
+                                    <span class="@PnlClass(lesson.AfterReturn)">@FormatPct(lesson.AfterReturn)</span>
+                                </td>
+                                <td>@lesson.BeforeProfitFactor.ToString("0.00") → @lesson.AfterProfitFactor.ToString("0.00")</td>
+                                <td>
+                                    @if (lesson.Applied)
+                                    {
+                                        <span class="tag ok">Uygulandı</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="tag skip">Denendi</span>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private DashboardViewModel? _model;
+    private PeriodicTimer? _timer;
+    private CancellationTokenSource? _cts;
+    private bool _backtestBusy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await RefreshAsync();
+        _cts = new CancellationTokenSource();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(8));
+        _ = PollAsync(_cts.Token);
+    }
+
+    private async Task PollAsync(CancellationToken token)
+    {
+        if (_timer is null) return;
+        try
+        {
+            while (await _timer.WaitForNextTickAsync(token))
+            {
+                await RefreshAsync();
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task RefreshAsync() => _model = await Dashboard.GetAsync();
+
+    private async Task ToggleKillAsync()
+    {
+        if (_model is null) return;
+        await Dashboard.SetTradingEnabledAsync(!_model.State.TradingEnabled);
+        await RefreshAsync();
+    }
+
+    private async Task RequestBacktestAsync()
+    {
+        _backtestBusy = true;
+        await Dashboard.RequestBacktestAsync();
+        await RefreshAsync();
+        _backtestBusy = false;
+    }
+
+    private static string FormatMoney(decimal? value) => value is null ? "—" : value.Value.ToString("C");
+    private static string FormatPct(decimal value) => value.ToString("+0.00%;-0.00%;0.00%");
+    private static string PnlClass(decimal value) => value >= 0 ? "pos" : "neg";
+
+    private string EquityPoints()
+    {
+        if (_model is null || _model.EquityHistory.Count == 0) return "";
+        var min = _model.EquityHistory.Min(e => e.Equity);
+        var max = _model.EquityHistory.Max(e => e.Equity);
+        var span = max - min;
+        if (span <= 0) span = 1;
+        var n = _model.EquityHistory.Count;
+        var parts = new List<string>();
+        for (var i = 0; i < n; i++)
+        {
+            var x = n == 1 ? 0 : (decimal)i / (n - 1) * 100m;
+            var y = 38m - ((_model.EquityHistory[i].Equity - min) / span * 36m);
+            parts.Add($"{x:0.##},{y:0.##}");
+        }
+        return string.Join(" ", parts);
+    }
+
+    public void Dispose()
+    {
+        _cts?.Cancel();
+        _cts?.Dispose();
+        _timer?.Dispose();
+    }
+}

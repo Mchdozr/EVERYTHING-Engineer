@@ -1,0 +1,245 @@
+@*
+    SettingsProfile — /settings/profile section.
+
+    Audit context (06-settings-auth-misc.md, Profile.razor H1/H5/M3/M5):
+      - Profile previously had no password change UI (forced admin contact).
+      - Theme + language were duplicated between Profile and Settings.razor.
+      - This consolidated section is the single source of truth for theme
+        + language preferences and self-service password change.
+
+    Authorization: any authenticated user can edit their own profile.
+*@
+
+@using Microsoft.AspNetCore.Components.Authorization
+@using EstokDemo.Shared.Security
+@inject AuthService AuthService
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject IJSRuntime JSRuntime
+@inject ToastService Toasts
+@implements IDisposable
+
+@if (_loading)
+{
+    @* Canonical skeleton loader (replaces inline spinner block) *@
+    <div class="settings-section-stack">
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="4" Columns="2" />
+        </DashboardCard>
+    </div>
+}
+else if (_user is null)
+{
+    <AlertBox Variant="danger">@L.T("settingsProfile.error.userNotLoaded")</AlertBox>
+}
+else
+{
+    <div class="settings-section-stack">
+        @* ---------- Account information (read-only) ---------- *@
+        <DashboardCard Title="@L.T("settingsProfile.section.info")">
+            <div class="settings-grid">
+                <FormField Label="@L.T("settingsProfile.field.username")">
+                    <input type="text"
+                           class="gs-input"
+                           value="@_user.Username"
+                           readonly
+                           autocomplete="username" />
+                </FormField>
+                <FormField Label="@L.T("settingsProfile.field.email")">
+                    <input type="email"
+                           class="gs-input"
+                           value="@_user.Email"
+                           readonly
+                           autocomplete="email" />
+                </FormField>
+                <FormField Label="@L.T("settingsProfile.field.role")">
+                    <input type="text"
+                           class="gs-input"
+                           value="@_user.Role"
+                           readonly />
+                </FormField>
+            </div>
+        </DashboardCard>
+
+        @* ---------- Preferences (theme + language) ---------- *@
+        <DashboardCard Title="@L.T("settingsProfile.section.preferences")">
+            <div class="settings-stack">
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <div class="settings-row__title">@L.T("settingsProfile.field.theme")</div>
+                        <div class="settings-row__desc">@L.T("settings.themeDesc")</div>
+                    </div>
+                    <div class="settings-row__control">
+                        <ThemeToggle />
+                    </div>
+                </div>
+
+                <div class="settings-row">
+                    <div class="settings-row__label">
+                        <div class="settings-row__title">@L.T("settingsProfile.field.language")</div>
+                        <div class="settings-row__desc">@L.T("settings.languageDesc")</div>
+                    </div>
+                    <div class="settings-row__control">
+                        <select class="gs-input"
+                                value="@L.CurrentLanguage"
+                                @onchange="OnLanguageChanged"
+                                aria-label="@L.T("settingsProfile.field.language")">
+                            @foreach (var lang in LocalizationService.SupportedLanguages)
+                            {
+                                <option value="@lang">@LocalizationService.GetLanguageDisplayName(lang)</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </div>
+        </DashboardCard>
+
+        <AuthorizeView>
+            <Authorized Context="selfPasswordAuth">
+                @* Self-servis şifre değiştirme: kimliği doğrulanmış her kullanıcı kendi
+                   şifresini değiştirebilir. Sunucu yetkilidir (isSelf + mevcut şifre doğrulaması,
+                   UsersController.ChangePassword). *@
+                <DashboardCard Title="@L.T("settingsProfile.section.password")">
+                    <EditForm Model="_passwordModel" OnValidSubmit="HandleChangePassword" FormName="ChangePasswordForm">
+                        <div class="settings-grid">
+                            <FormField Label="@L.T("settingsProfile.field.currentPassword")" Required="true">
+                                <input type="password"
+                                       class="gs-input"
+                                       @bind="_passwordModel.CurrentPassword"
+                                       autocomplete="current-password" />
+                            </FormField>
+                            <FormField Label="@L.T("settingsProfile.field.newPassword")" Required="true">
+                                <input type="password"
+                                       class="gs-input"
+                                       @bind="_passwordModel.NewPassword"
+                                       minlength="8"
+                                       autocomplete="new-password" />
+                                <p class="usermgmt-field-hint">@L.T("settingsProfile.field.newPassword.hint")</p>
+                            </FormField>
+                            <FormField Label="@L.T("settingsProfile.field.confirmPassword")" Required="true">
+                                <input type="password"
+                                       class="gs-input"
+                                       @bind="_passwordModel.ConfirmPassword"
+                                       minlength="8"
+                                       autocomplete="new-password" />
+                            </FormField>
+                        </div>
+                        <div class="settings-actions">
+                            <Button Type="submit" Variant="primary" Loading="_savingPassword">
+                                <ChildContent>@L.T("settingsProfile.actions.changePassword")</ChildContent>
+                            </Button>
+                        </div>
+                    </EditForm>
+                </DashboardCard>
+            </Authorized>
+        </AuthorizeView>
+    </div>
+}
+
+@code {
+    private UserInfo? _user;
+    private bool _loading = true;
+    private bool _savingPassword;
+
+    private readonly PasswordChangeModel _passwordModel = new();
+
+    private sealed class PasswordChangeModel
+    {
+        public string CurrentPassword { get; set; } = string.Empty;
+        public string NewPassword { get; set; } = string.Empty;
+        public string ConfirmPassword { get; set; } = string.Empty;
+    }
+
+    protected override void OnInitialized()
+    {
+        L.OnLanguageChanged += OnLocalizationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _user = await AuthService.GetCurrentUserAsync();
+            }
+            catch
+            {
+                _user = null;
+            }
+            finally
+            {
+                _loading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task OnLanguageChanged(ChangeEventArgs e)
+    {
+        var lang = e.Value?.ToString() ?? "tr";
+        L.SetLanguage(lang);
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("glasstockLang.set", lang);
+        }
+        catch (JSDisconnectedException) { /* circuit teardown — language already set in service */ }
+        Toasts.Success(L.T("settingsProfile.success.preferencesSaved"));
+    }
+
+    private async Task HandleChangePassword()
+    {
+        if (_user is null) return;
+
+        // Local validation — server will repeat these but we want immediate feedback
+        // and to avoid leaking the server-side rules into the UI strings.
+        if (string.IsNullOrWhiteSpace(_passwordModel.CurrentPassword))
+        {
+            Toasts.Error(L.T("settingsProfile.error.currentPasswordRequired"));
+            return;
+        }
+        // İstemci doğrulamasını paylaşılan PasswordPolicy ile hizala (tek kaynak) —
+        // sunucu (UsersController.ChangePassword) de aynı PasswordPolicy.IsComplex'i zorunlu tutar,
+        // böylece kullanıcı 'tamam' alıp sonra sunucu reddi görmez.
+        if (!PasswordPolicy.IsComplex(_passwordModel.NewPassword))
+        {
+            Toasts.Error(PasswordPolicy.ComplexityMessage);
+            return;
+        }
+        if (!string.Equals(_passwordModel.NewPassword, _passwordModel.ConfirmPassword, StringComparison.Ordinal))
+        {
+            Toasts.Error(L.T("settingsProfile.error.passwordMismatch"));
+            return;
+        }
+
+        _savingPassword = true;
+        try
+        {
+            await ApiService.ChangeUserPasswordAsync(_user.Id, new ChangePasswordRequest
+            {
+                CurrentPassword = _passwordModel.CurrentPassword,
+                NewPassword = _passwordModel.NewPassword
+            });
+            _passwordModel.CurrentPassword = string.Empty;
+            _passwordModel.NewPassword = string.Empty;
+            _passwordModel.ConfirmPassword = string.Empty;
+            Toasts.Success(L.T("settingsProfile.success.passwordChanged"));
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.profile.password", L.T("settingsProfile.error.passwordChange")));
+        }
+        finally
+        {
+            _savingPassword = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OnLocalizationChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        L.OnLanguageChanged -= OnLocalizationChanged;
+    }
+}

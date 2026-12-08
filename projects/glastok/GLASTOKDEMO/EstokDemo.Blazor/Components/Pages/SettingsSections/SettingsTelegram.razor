@@ -1,0 +1,215 @@
+@*
+    SettingsTelegram — /settings/telegram section.
+
+    Audit context (06-settings-auth-misc.md, TelegramSettings C1/H1/H2/H4):
+      - C1: page was hard-coded Turkish, no LocalizationService — fixed with
+        new settingsTelegram.* keys.
+      - H1: inline styles everywhere — replaced with FormField + DashboardCard.
+      - H2: no auth check at all — gated behind CanManageSettings.
+      - H4: save+test results overwrote each other in shared banner — both
+        now go through ToastService for stacked, dismissible feedback.
+      - M1: bot link previously target="_blank" without rel attributes —
+        added rel="noopener noreferrer".
+      - M3: chat ID was plain text input — now inputmode="numeric".
+
+    Permission gate: CanManageSettings.
+*@
+
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@implements IDisposable
+
+@if (!_canAccess)
+{
+    <EmptyState Title="@L.T("settings.permission.denied")" IconName="AlertCircleIcon" />
+}
+else if (_loading)
+{
+    @* Canonical skeleton loader (replaces inline spinner block) *@
+    <div class="settings-section-stack">
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="4" Columns="2" />
+        </DashboardCard>
+    </div>
+}
+else
+{
+    <div class="settings-section-stack">
+        @if (!_botReady)
+        {
+            <div class="gs-alert gs-alert--warning" role="alert">
+                @L.T(_botConfigured ? "settingsTelegram.warn.botInvalid" : "settingsTelegram.warn.botMissing")
+            </div>
+        }
+
+        <DashboardCard Title="@L.T("settingsTelegram.section.howto")">
+            <ol class="settings-howto-list">
+                <li>@L.T("settingsTelegram.howto.step1")</li>
+                <li>@L.T("settingsTelegram.howto.step2")</li>
+                <li>@L.T("settingsTelegram.howto.step3")</li>
+                <li>@L.T("settingsTelegram.howto.step4")</li>
+            </ol>
+
+            @if (!string.IsNullOrEmpty(_botUsername))
+            {
+                <div class="settings-bot-info">
+                    <FormField Label="@L.T("settingsTelegram.field.botUsername")">
+                        <input type="text"
+                               class="gs-input"
+                               value="@($"@{_botUsername}")"
+                               readonly
+                               autocomplete="off" />
+                    </FormField>
+                    <a href="@($"https://t.me/{_botUsername}")"
+                       target="_blank"
+                       rel="noopener noreferrer"
+                       class="gs-btn gs-btn--secondary">
+                        @L.T("settingsTelegram.actions.openBot")
+                    </a>
+                </div>
+            }
+        </DashboardCard>
+
+        <DashboardCard Title="@L.T("settingsTelegram.section.config")">
+            <div class="settings-grid">
+                <FormField Label="@L.T("settingsTelegram.field.chatId")"
+                           HelpText="@L.T("settingsTelegram.field.chatId.placeholder")">
+                    <input type="text"
+                           class="gs-input"
+                           inputmode="numeric"
+                           pattern="[0-9-]*"
+                           @bind="_chatId"
+                           placeholder="@L.T("settingsTelegram.field.chatId.placeholder")" />
+                </FormField>
+            </div>
+
+            <div class="settings-stack" style="margin-top: var(--gs-space-3);">
+                <label class="settings-checkbox">
+                    <input type="checkbox" @bind="_isEnabled" />
+                    <span>@L.T("settingsTelegram.field.enabled")</span>
+                </label>
+            </div>
+
+            <div class="settings-actions">
+                <Button Variant="outline" OnClick="HandleSendTest" Loading="_testing"
+                        Disabled="string.IsNullOrWhiteSpace(_chatId)">
+                    @(_testing ? L.T("settingsTelegram.actions.testing") : L.T("settingsTelegram.actions.test"))
+                </Button>
+                <Button Variant="primary" OnClick="HandleSave" Loading="_saving">
+                    <ChildContent>@L.T("common.save")</ChildContent>
+                </Button>
+            </div>
+        </DashboardCard>
+    </div>
+}
+
+@code {
+    private string? _chatId;
+    private bool _isEnabled;
+    private string _botUsername = string.Empty;
+    private bool _botConfigured;
+    private bool _botReady;
+
+    private bool _canAccess;
+    private bool _loading = true;
+    private bool _saving;
+    private bool _testing;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        _canAccess = PermissionService.HasPermission(p => p.CanManageSettings)
+                  || PermissionService.HasPermission(p => p.CanAccessSettingsTelegram);
+        if (!_canAccess)
+        {
+            _loading = false;
+            return;
+        }
+
+        L.OnLanguageChanged += OnLocalizationChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            var settings = await ApiService.GetTelegramSettingsAsync();
+            if (settings != null)
+            {
+                _chatId = settings.TelegramChatId;
+                _isEnabled = settings.IsEnabled;
+                _botUsername = settings.BotUsername ?? string.Empty;
+                _botConfigured = settings.BotConfigured;
+                _botReady = settings.BotReady;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.telegram.load", L.T("settingsTelegram.error.load")));
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        _saving = true;
+        try
+        {
+            await ApiService.UpdateTelegramSettingsAsync(_chatId, _isEnabled);
+            Toasts.Success(L.T("settingsTelegram.success.saved"));
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.telegram.save", L.T("settingsTelegram.error.save")));
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleSendTest()
+    {
+        if (string.IsNullOrWhiteSpace(_chatId))
+        {
+            Toasts.Warning(L.T("settingsTelegram.error.chatIdRequired"));
+            return;
+        }
+
+        _testing = true;
+        try
+        {
+            // Sunucu test mesajını yalnızca KAYITLI chat ID'ye gönderir (Audit S3).
+            // Bu yüzden önce kaydet, sonra test et — kullanıcı yazdığı ID'yi yine
+            // tek tıkla doğrulayabilir, ama rastgele chat ID'ye gönderim engellenir.
+            await ApiService.UpdateTelegramSettingsAsync(_chatId, _isEnabled);
+            await ApiService.SendTelegramTestAsync();
+            Toasts.Success(L.T("settingsTelegram.success.testSent"));
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.telegram.test", L.T("settingsTelegram.error.testFailed")));
+        }
+        finally
+        {
+            _testing = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OnLocalizationChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        L.OnLanguageChanged -= OnLocalizationChanged;
+    }
+}

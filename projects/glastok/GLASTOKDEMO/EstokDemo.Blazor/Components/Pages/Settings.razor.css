@@ -1,0 +1,39 @@
+/*
+    Scoped CSS for the unified Settings shell. The design system already
+    ships .gs-tabs--pills styling, so this file only adds layout glue:
+    spacing between header and tabs, sticky behaviour for the tab strip on
+    mobile, and a max-width container for very wide screens.
+*/
+
+.settings-shell {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-4);
+    width: 100%;
+}
+
+/* Pull the pill tabs up close to the page subtitle so they read as part
+   of the header, then give the active panel breathing room. */
+.settings-shell ::deep .gs-tabs {
+    width: 100%;
+}
+
+.settings-shell ::deep .gs-tabs__panels {
+    margin-top: var(--gs-space-4);
+}
+
+/* Mobile: stick the pills under the page header so they remain reachable
+   while the user scrolls a long form. */
+@media (max-width: 767.98px) {
+    .settings-shell ::deep .gs-tabs__header {
+        position: sticky;
+        top: 0;
+        z-index: 5;
+        background: var(--gs-bg);
+        padding-bottom: var(--gs-space-2);
+    }
+
+    .settings-shell ::deep .gs-tabs__panels {
+        margin-top: var(--gs-space-3);
+    }
+}

@@ -1,0 +1,49 @@
+# main'e push → .NET CI yeşil → bu workflow sunucuda git pull + docker compose prod rebuild
+name: Deploy Production
+
+on:
+  workflow_run:
+    workflows: [".NET CI"]
+    types: [completed]
+    branches: [main]
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+# En az ayrıcalık: bu workflow yalnızca SSH ile deploy tetikler, repo'ya yazmaz.
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Deploy to production server
+        # Tedarik zinciri güvenliği: tag yerine tam commit SHA'ya pinli (v1.2.2).
+        # Güncellerken SHA'yı yeni sürümün commit'iyle değiştir (Dependabot önerilir).
+        uses: appleboy/ssh-action@2ead5e36573f08b82fbfce1504f1a4b05a647c6f # v1.2.2
+        with:
+          host: ${{ secrets.PROD_SSH_HOST }}
+          username: ${{ secrets.PROD_SSH_USER }}
+          key: ${{ secrets.PROD_SSH_PRIVATE_KEY }}
+          port: ${{ secrets.PROD_SSH_PORT || 22 }}
+          command_timeout: 40m
+          script: |
+            set -euo pipefail
+            DEPLOY_DIR="${{ secrets.PROD_DEPLOY_PATH }}"
+            if [ -z "$DEPLOY_DIR" ]; then
+              DEPLOY_DIR="/opt/GlastokDemo/GLASTOKDEMO"
+            fi
+            cd "$DEPLOY_DIR"
+            git pull origin main
+            chmod +x scripts/*.sh 2>/dev/null || true
+            if [ -f scripts/deploy-prod.sh ]; then
+              bash scripts/deploy-prod.sh
+            else
+              docker compose -f docker-compose.prod.yml up -d --build
+              docker compose -f docker-compose.prod.yml ps
+            fi

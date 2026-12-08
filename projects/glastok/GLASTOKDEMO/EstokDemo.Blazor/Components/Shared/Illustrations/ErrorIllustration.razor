@@ -1,0 +1,114 @@
+@*
+    ErrorIllustration — branded illustration for error pages and error states.
+    An unplugged power cable with sparks — industrial broken-circuit feel.
+
+    Used by Error.razor and any "something went wrong" surface.
+*@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@(Size * 0.75)"
+     viewBox="0 0 240 180" fill="none"
+     class="gs-illustration gs-illustration--error @CssClass"
+     role="img"
+     aria-hidden="true">
+
+    <defs>
+        <pattern id="gs-illu-dots-error" x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.6" fill="currentColor" opacity="0.10"/>
+        </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="240" height="180" fill="url(#gs-illu-dots-error)"/>
+
+    @* Wall socket (right side) *@
+    <rect x="178" y="60" width="46" height="60" rx="4"
+          stroke="currentColor" stroke-width="2"
+          fill="currentColor" fill-opacity="0.06"
+          stroke-linejoin="round"/>
+
+    @* Socket holes (vertical slots) *@
+    <rect x="190" y="78" width="4" height="14" rx="1.5"
+          fill="currentColor" opacity="0.7"/>
+    <rect x="208" y="78" width="4" height="14" rx="1.5"
+          fill="currentColor" opacity="0.7"/>
+
+    @* Socket "ground" hole *@
+    <circle cx="201" cy="105" r="2.5" fill="currentColor" opacity="0.7"/>
+
+    @* Socket screw marks *@
+    <circle cx="184" cy="66" r="1.5" stroke="currentColor" stroke-width="1" fill="none" opacity="0.5"/>
+    <circle cx="218" cy="114" r="1.5" stroke="currentColor" stroke-width="1" fill="none" opacity="0.5"/>
+
+    @* Cable plug body (yellow accent — the "important" object) *@
+    <rect x="105" y="78" width="42" height="28" rx="3"
+          stroke="currentColor" stroke-width="2"
+          fill="var(--gs-primary)" fill-opacity="0.45"
+          transform="rotate(-8 126 92)"/>
+
+    @* Plug prongs *@
+    <rect x="143" y="83" width="12" height="4" rx="1"
+          stroke="currentColor" stroke-width="1.5"
+          fill="currentColor" fill-opacity="0.4"
+          transform="rotate(-8 149 85)"/>
+    <rect x="143" y="93" width="12" height="4" rx="1"
+          stroke="currentColor" stroke-width="1.5"
+          fill="currentColor" fill-opacity="0.4"
+          transform="rotate(-8 149 95)"/>
+
+    @* Plug detail line *@
+    <line x1="115" y1="92" x2="138" y2="89"
+          stroke="currentColor" stroke-width="1" opacity="0.5"
+          transform="rotate(-8 126 90)"/>
+
+    @* Cable — curving down (broken / disconnected) *@
+    <path d="M 110 100 Q 80 120 60 145 Q 50 158 35 152"
+          stroke="currentColor" stroke-width="3.5"
+          stroke-linecap="round"
+          fill="none"/>
+
+    @* Cable inner highlight (yellow stripe) *@
+    <path d="M 110 100 Q 80 120 60 145 Q 50 158 35 152"
+          stroke="var(--gs-primary)" stroke-width="1.5"
+          stroke-linecap="round"
+          fill="none"
+          opacity="0.6"
+          stroke-dasharray="3 5"/>
+
+    @* Spark / electric arc lines (between plug and socket) *@
+    <path d="M 162 88 L 170 84 L 166 92 L 174 90"
+          stroke="var(--gs-primary)" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="none"/>
+    <path d="M 164 96 L 172 100"
+          stroke="var(--gs-primary)" stroke-width="2"
+          stroke-linecap="round"/>
+
+    @* Spark dots *@
+    <circle cx="170" cy="78" r="2" fill="var(--gs-primary)"/>
+    <circle cx="178" cy="92" r="1.5" fill="var(--gs-primary)" opacity="0.7"/>
+    <circle cx="168" cy="105" r="1.8" fill="var(--gs-primary)" opacity="0.8"/>
+
+    @* Warning triangle (small, above plug) *@
+    <path d="M 90 50 L 100 32 L 110 50 Z"
+          stroke="currentColor" stroke-width="2"
+          stroke-linejoin="round"
+          fill="var(--gs-primary)" fill-opacity="0.30"/>
+    <line x1="100" y1="38" x2="100" y2="44"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="100" cy="47" r="1.2" fill="currentColor"/>
+
+    @* Floor line *@
+    <line x1="20" y1="158" x2="220" y2="158"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-dasharray="3 5"/>
+
+    @* Corner registration marks *@
+    <path d="M 8 8 L 8 16 M 8 8 L 16 8"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+    <path d="M 232 172 L 232 164 M 232 172 L 224 172"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+</svg>
+
+@code {
+    [Parameter] public int Size { get; set; } = 240;
+    [Parameter] public string? CssClass { get; set; }
+}

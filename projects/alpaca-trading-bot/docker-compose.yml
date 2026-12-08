@@ -1,0 +1,19 @@
+services:
+  tradingbot:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      BOT_DATA_DIR: /data
+      Bot__DatabasePath: /data/trading.db
+      Bot__UsePaperTrading: "true"
+      Bot__ApiKey: ${BOT_API_KEY}
+      Bot__ApiSecret: ${BOT_API_SECRET}
+      ASPNETCORE_ENVIRONMENT: Production
+      PORT: "8080"
+    volumes:
+      - botdata:/data
+    restart: unless-stopped
+
+volumes:
+  botdata:

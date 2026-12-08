@@ -1,0 +1,5412 @@
+/* =====================================================
+   GLASSTOCK DESIGN SYSTEM
+   Industrial-themed CSS Framework
+   Updated with Pencil Design Tokens
+   ===================================================== */
+
+@font-face {
+    font-family: "Space Grotesk";
+    font-style: normal;
+    font-weight: 400 700;
+    font-display: swap;
+    src: url("/fonts/space-grotesk-latin-wght.woff2") format("woff2");
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA,
+        U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191,
+        U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+    font-family: "IBM Plex Mono";
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url("/fonts/ibm-plex-mono-latin-400.woff2") format("woff2");
+}
+
+@font-face {
+    font-family: "IBM Plex Mono";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url("/fonts/ibm-plex-mono-latin-500.woff2") format("woff2");
+}
+
+/* =====================================================
+   1. CSS CUSTOM PROPERTIES (Variables)
+   ===================================================== */
+
+:root {
+    /* =====================================================
+       PENCIL DESIGN SYSTEM TOKENS
+       ===================================================== */
+
+    /* Background Colors (from Pencil) */
+    --bg-page: #1a1a1a;
+    --bg-card: #0f0f0f;
+    --bg-row: #0a0a0a;
+    --bg-logo: #ffd600;
+
+    /* Border Colors (from Pencil) */
+    --border-dark: #2a2a2a;
+
+    /* Text Colors (from Pencil) */
+    --text-light: #f5f5f0;
+
+    /* Gray Scale (from Pencil) */
+    --gray-400: #6b6b6b;
+    --gray-500: #4d4d4d;
+    --gray-600: #3d3d3d;
+
+    /* Accent Colors (from Pencil) */
+    --yellow-primary: #ffd600;
+    --orange-secondary: #f46f2c;
+
+    /* Typography: self-hosted Space Grotesk / IBM Plex Mono (no Google CDN). */
+    --font-heading: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, monospace;
+
+    /* Sizing (from Pencil) */
+    --sidebar-width: 260px;
+    --nav-item-height: 48px;
+    --logo-header-height: 72px;
+    --avatar-size: 36px;
+
+    /* =====================================================
+       LEGACY DESIGN SYSTEM TOKENS (mapped to Pencil values)
+       ===================================================== */
+
+    /* Primary Colors - mapped to Pencil yellow accent */
+    --gs-primary: #ffd600;
+    --gs-primary-hover: #e6c200;
+    --gs-primary-light: rgba(255, 214, 0, 0.15);
+    --gs-primary-dark: #ccab00;
+
+    /* Secondary accent */
+    --gs-secondary: #f46f2c;
+    --gs-secondary-hover: #d85a1a;
+    --gs-secondary-light: rgba(244, 111, 44, 0.15);
+
+    /* Dark Theme - mapped to Pencil dark colors */
+    --gs-dark: #0f0f0f;
+    --gs-dark-accent: #1a1a1a;
+    --gs-dark-muted: #2a2a2a;
+    --gs-dark-subtle: #3d3d3d;
+
+    /* Backgrounds - mapped to Pencil values */
+    --gs-bg: #1a1a1a;
+    --gs-surface: #0f0f0f;
+    --gs-border: #2a2a2a;
+    --gs-border-light: #3d3d3d;
+
+    /* Text Colors - mapped to Pencil values
+       NOTE: --gs-text-muted lifted from #6B6B6B (3.27:1 on #1A1A1A — fails WCAG AA)
+       to #9A9A95 (4.6:1 — passes AA for body text).
+       NOTE: --gs-text-light also lifted from #6B6B6B to #9A9A95 in dark mode for the
+       same reason (matches text-muted; consistent ~4.6:1 on #1A1A1A). */
+    --gs-text: #f5f5f0;
+    --gs-text-secondary: #9a9a95;
+    --gs-text-muted: #9a9a95;
+    --gs-text-light: #9a9a95;
+    --gs-text-inverse: #0f0f0f;
+
+    /* Status Colors */
+    --gs-success: #22c55e;
+    --gs-success-bg: rgba(34, 197, 94, 0.15);
+    --gs-success-border: rgba(34, 197, 94, 0.3);
+    --gs-warning: #eab308;
+    --gs-warning-bg: rgba(234, 179, 8, 0.15);
+    --gs-warning-border: rgba(234, 179, 8, 0.3);
+    --gs-danger: #ef4444;
+    --gs-danger-bg: rgba(239, 68, 68, 0.15);
+    --gs-danger-border: rgba(239, 68, 68, 0.3);
+    --gs-info: #3b82f6;
+    --gs-info-bg: rgba(59, 130, 246, 0.15);
+    --gs-info-border: rgba(59, 130, 246, 0.3);
+
+    /* Typography — self-hosted brand faces, system fallback */
+    --gs-font-sans:
+        "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", "Roboto",
+        "Helvetica Neue", Arial, sans-serif;
+    --gs-font-mono:
+        "IBM Plex Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono",
+        "Courier New", monospace;
+    --gs-font-heading: "Space Grotesk", var(--gs-font-sans);
+    --gs-font-display: var(--gs-font-heading);
+
+    /* Font Sizes */
+    --gs-text-xs: 0.625rem; /* 10px */
+    --gs-text-sm: 0.75rem; /* 12px */
+    --gs-text-base: 0.875rem; /* 14px */
+    --gs-text-md: 1rem; /* 16px */
+    --gs-text-lg: 1.125rem; /* 18px */
+    --gs-text-xl: 1.25rem; /* 20px */
+    --gs-text-2xl: 1.5rem; /* 24px */
+    --gs-text-3xl: 1.875rem; /* 30px */
+    --gs-text-4xl: 2.25rem; /* 36px */
+    --gs-text-5xl: 3rem; /* 48px */
+
+    /* Fluid Heading Sizes — clamp(min, vw, max).
+       Mobile floor first, desktop ceiling second. Wired into
+       h1–h6 selectors below; classes (.gs-header-*) keep their
+       explicit token-based sizes for backwards compatibility. */
+    --gs-text-fluid-h1: clamp(1.5rem, 1.1rem + 1.6vw, 2.25rem); /* 24→36px */
+    --gs-text-fluid-h2: clamp(1.25rem, 1rem + 1vw, 1.875rem); /* 20→30px */
+    --gs-text-fluid-h3: clamp(1.125rem, 1rem + 0.5vw, 1.5rem); /* 18→24px */
+    --gs-text-fluid-h4: clamp(1rem, 0.95rem + 0.25vw, 1.25rem); /* 16→20px */
+    --gs-text-fluid-h5: clamp(
+        0.875rem,
+        0.85rem + 0.15vw,
+        1.125rem
+    ); /* 14→18px */
+    --gs-text-fluid-h6: clamp(0.75rem, 0.75rem + 0.1vw, 1rem); /* 12→16px */
+
+    /* Line-height ladder
+       Headings are tight (visual punch), body relaxed (read-along comfort). */
+    --gs-leading-none: 1;
+    --gs-leading-tight: 1.15; /* h1, h2 */
+    --gs-leading-snug: 1.3; /* h3–h6 */
+    --gs-leading-normal: 1.5; /* body, paragraphs */
+    --gs-leading-relaxed: 1.625; /* long-form / .gs-prose */
+
+    /* Font-weight ladder — never reach for an arbitrary 500/600/700. */
+    --gs-weight-regular: 400;
+    --gs-weight-medium: 500;
+    --gs-weight-semibold: 600;
+    --gs-weight-bold: 700;
+    --gs-weight-black: 900;
+
+    /* Letter-spacing scale */
+    --gs-tracking-tight: -0.02em;
+    --gs-tracking-normal: 0;
+    --gs-tracking-wide: 0.05em;
+    --gs-tracking-wider: 0.08em; /* uppercase microlabels */
+    --gs-tracking-widest: 0.12em;
+
+    /* Spacing */
+    --gs-space-1: 0.25rem; /* 4px */
+    --gs-space-2: 0.5rem; /* 8px */
+    --gs-space-3: 0.75rem; /* 12px */
+    --gs-space-4: 1rem; /* 16px */
+    --gs-space-5: 1.25rem; /* 20px */
+    --gs-space-6: 1.5rem; /* 24px */
+    --gs-space-8: 2rem; /* 32px */
+    --gs-space-10: 2.5rem; /* 40px */
+    --gs-space-12: 3rem; /* 48px */
+    --gs-space-16: 4rem; /* 64px */
+
+    /* Border Radius
+       NOTE: --gs-radius-sm bumped 4px → 8px and --gs-radius-md 6px → 12px
+       to match the wider visual rhythm previously enforced by app.css.
+       Single source of truth now lives here. */
+    --gs-radius-sm: 8px;
+    --gs-radius-md: 12px;
+    --gs-radius-lg: 8px;
+    --gs-radius-xl: 12px;
+    --gs-radius-full: 9999px;
+
+    /* Shadows - adjusted for dark theme */
+    --gs-shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+    --gs-shadow:
+        0 1px 3px 0 rgba(0, 0, 0, 0.4), 0 1px 2px -1px rgba(0, 0, 0, 0.3);
+    --gs-shadow-md:
+        0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+    --gs-shadow-lg:
+        0 10px 15px -3px rgba(0, 0, 0, 0.5), 0 4px 6px -4px rgba(0, 0, 0, 0.4);
+    --gs-shadow-xl:
+        0 20px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+    --gs-shadow-primary: 0 10px 15px -3px rgba(255, 214, 0, 0.2);
+
+    /* Pencil identity: tactile "stamp-down" shadow used by primary CTAs.
+       Sits as a 4px solid block beneath the button so the press feels
+       like a stamp imprint. See micro-polish wave 7 (.gs-btn--primary). */
+    --gs-primary-shadow: rgba(204, 171, 0, 0.7);
+
+    /* Transitions (legacy aliases — kept for backward compatibility) */
+    --gs-transition-fast: 150ms ease;
+    --gs-transition-base: 200ms ease;
+    --gs-transition-slow: 300ms ease;
+
+    /* =====================================================
+       MOTION DESIGN TOKENS (canonical — wave 1 micro-polish)
+       Use these in new code. Easing curves below are tuned for
+       perceptual smoothness; durations follow a 100–360ms scale
+       that keeps interactions snappy on touch + desktop alike.
+       ===================================================== */
+    --gs-ease-out: cubic-bezier(
+        0.16,
+        1,
+        0.3,
+        1
+    ); /* gentle deceleration — UI default for entrances/hover */
+    --gs-ease-in: cubic-bezier(
+        0.7,
+        0,
+        0.84,
+        0
+    ); /* sharp acceleration — exits */
+    --gs-ease-spring: cubic-bezier(
+        0.34,
+        1.56,
+        0.64,
+        1
+    ); /* playful overshoot — primary CTAs, success affordances */
+    --gs-duration-instant: 100ms; /* button press feedback */
+    --gs-duration-fast: 180ms; /* hover, focus, micro-feedback */
+    --gs-duration-base: 240ms; /* modal, drawer enter */
+    --gs-duration-slow: 360ms; /* page-level transitions */
+
+    /* Z-Index */
+    --gs-z-dropdown: 1000;
+    --gs-z-sticky: 1020;
+    --gs-z-fixed: 1030;
+    --gs-z-modal-backdrop: 1040;
+    --gs-z-modal: 1050;
+    --gs-z-tooltip: 1060;
+    --gs-z-skip: 10000;
+}
+
+/* =====================================================
+   DARK MODE VARIABLES (default mode for this design)
+   ===================================================== */
+
+[data-theme="dark"] {
+    /* Backgrounds */
+    --gs-bg: #1a1a1a;
+    --gs-surface: #0f0f0f;
+    --gs-dark-accent: #2a2a2a;
+    --gs-dark-muted: #3d3d3d;
+    --gs-dark-subtle: #4d4d4d;
+
+    /* Borders */
+    --gs-border: #2a2a2a;
+    --gs-border-light: #3d3d3d;
+
+    /* Text Colors — WCAG AA fix: muted lifted to 4.6:1 on #1A1A1A. */
+    --gs-text: #f5f5f0;
+    --gs-text-secondary: #9a9a95;
+    --gs-text-muted: #9a9a95;
+    --gs-text-light: #6b6b6b;
+    --gs-text-inverse: #0f0f0f;
+
+    /* Primary - yellow accent */
+    --gs-primary: #ffd600;
+    --gs-primary-hover: #e6c200;
+    --gs-primary-light: rgba(255, 214, 0, 0.15);
+    --gs-primary-dark: #ccab00;
+
+    /* Status Colors (adjusted for dark bg)
+       --gs-warning kept at #EAB308 (matches base :root) instead of the
+       prior #F59E0B so dark vs base palette stay consistent. */
+    --gs-success: #22c55e;
+    --gs-success-bg: rgba(34, 197, 94, 0.15);
+    --gs-success-border: rgba(34, 197, 94, 0.3);
+    --gs-warning: #eab308;
+    --gs-warning-bg: rgba(234, 179, 8, 0.15);
+    --gs-warning-border: rgba(234, 179, 8, 0.3);
+    --gs-danger: #ef4444;
+    --gs-danger-bg: rgba(239, 68, 68, 0.15);
+    --gs-danger-border: rgba(239, 68, 68, 0.3);
+    --gs-info: #3b82f6;
+    --gs-info-bg: rgba(59, 130, 246, 0.15);
+    --gs-info-border: rgba(59, 130, 246, 0.3);
+
+    /* Shadows (darker) */
+    --gs-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+    --gs-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+    --gs-shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
+    --gs-shadow-lg:
+        0 10px 15px rgba(0, 0, 0, 0.5), 0 4px 6px rgba(0, 0, 0, 0.4);
+    --gs-shadow-xl:
+        0 20px 25px rgba(0, 0, 0, 0.5), 0 8px 10px rgba(0, 0, 0, 0.4);
+    --gs-shadow-primary: 0 10px 15px rgba(255, 214, 0, 0.3);
+    --gs-primary-shadow: rgba(204, 171, 0, 0.85);
+}
+
+/* =====================================================
+   LIGHT MODE VARIABLES
+   ===================================================== */
+
+[data-theme="light"] {
+    /* Backgrounds - Warm beige corporate palette */
+    --gs-bg: #f5f2ee;
+    --gs-surface: #ffffff;
+    --bg-page: #f5f2ee;
+    --bg-card: #ffffff;
+    --bg-row: #faf8f5;
+    --gs-dark: #f0ece6;
+    --gs-dark-accent: #e8e2db;
+    --gs-dark-muted: #d4ccc2;
+    --gs-dark-subtle: #a0adb8;
+
+    /* Borders - warm corporate lines */
+    --gs-border: #ddd6cc;
+    --gs-border-light: #e8e2db;
+    --border-dark: #ddd6cc;
+
+    /* Text Colors - navy hierarchy
+       --gs-text-light lifted from #8A9AAB (2.88:1 — fails WCAG AA) to #3D5A75
+       (~7.0:1 on white) so any text using this token reads correctly. */
+    --gs-text: #1a3263;
+    --gs-text-secondary: #2e4a6e;
+    --gs-text-muted: #547792;
+    --gs-text-light: #3d5a75;
+    --gs-text-inverse: #ffffff;
+    --text-light: #1a3263;
+
+    /* Gray Scale (warm tones) */
+    --gray-400: #8a9aab;
+    --gray-500: #547792;
+    --gray-600: #3d5a75;
+
+    /* Primary - deep navy */
+    --gs-primary: #1a3263;
+    --gs-primary-hover: #132647;
+    --gs-primary-light: rgba(26, 50, 99, 0.08);
+    --gs-primary-dark: #0f1d3d;
+    --yellow-primary: #1a3263;
+    --bg-logo: #1a3263;
+
+    /* Secondary accent - warm amber */
+    --gs-secondary: #d4952a;
+    --gs-secondary-hover: #b87d1e;
+    --gs-secondary-light: rgba(250, 185, 91, 0.15);
+    --orange-secondary: #d4952a;
+
+    /* Status Colors */
+    --gs-success: #1b7a4a;
+    --gs-success-bg: #eef7f1;
+    --gs-success-border: #b4dfc5;
+    --gs-warning: #b87d1e;
+    --gs-warning-bg: #fef8ec;
+    --gs-warning-border: #fad98c;
+    --gs-danger: #800000;
+    --gs-danger-bg: #fdf0f0;
+    --gs-danger-border: #e8bfbf;
+    --gs-info: #1a3263;
+    --gs-info-bg: #edf1f7;
+    --gs-info-border: #b8c9de;
+
+    /* Shadows - warm, soft depth */
+    --gs-shadow-sm: 0 1px 2px rgba(26, 50, 99, 0.04);
+    --gs-shadow:
+        0 1px 3px rgba(26, 50, 99, 0.06), 0 1px 2px rgba(26, 50, 99, 0.04);
+    --gs-shadow-md:
+        0 4px 6px rgba(26, 50, 99, 0.06), 0 2px 4px rgba(26, 50, 99, 0.04);
+    --gs-shadow-lg:
+        0 10px 15px rgba(26, 50, 99, 0.08), 0 4px 6px rgba(26, 50, 99, 0.03);
+    --gs-shadow-xl:
+        0 20px 25px rgba(26, 50, 99, 0.08), 0 8px 10px rgba(26, 50, 99, 0.04);
+    --gs-shadow-primary: 0 10px 15px rgba(26, 50, 99, 0.15);
+    /* Light theme uses navy primary; stamp shadow is a deeper navy. */
+    --gs-primary-shadow: rgba(13, 27, 56, 0.55);
+}
+
+/* System preference detection (auto mode) */
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --gs-bg: #1a1a1a;
+        --gs-surface: #0f0f0f;
+        --gs-dark-accent: #2a2a2a;
+        --gs-dark-muted: #3d3d3d;
+        --gs-dark-subtle: #4d4d4d;
+        --gs-border: #2a2a2a;
+        --gs-border-light: #3d3d3d;
+        --gs-text: #f5f5f0;
+        --gs-text-secondary: #9a9a95;
+        --gs-text-muted: #9a9a95;
+        /* --gs-text-light lifted from #6b6b6b to #9a9a95 (~4.6:1 on #1A1A1A, passes AA) */
+        --gs-text-light: #9a9a95;
+        --gs-text-inverse: #0f0f0f;
+        --gs-primary: #ffd600;
+        --gs-primary-hover: #e6c200;
+        --gs-primary-light: rgba(255, 214, 0, 0.15);
+        --gs-success-bg: rgba(34, 197, 94, 0.15);
+        --gs-success-border: rgba(34, 197, 94, 0.3);
+        --gs-warning-bg: rgba(234, 179, 8, 0.15);
+        --gs-warning-border: rgba(234, 179, 8, 0.3);
+        --gs-danger-bg: rgba(239, 68, 68, 0.15);
+        --gs-danger-border: rgba(239, 68, 68, 0.3);
+        --gs-info-bg: rgba(59, 130, 246, 0.15);
+        --gs-info-border: rgba(59, 130, 246, 0.3);
+        --gs-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+        --gs-shadow: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+        --gs-shadow-md:
+            0 4px 6px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
+        --gs-shadow-lg:
+            0 10px 15px rgba(0, 0, 0, 0.5), 0 4px 6px rgba(0, 0, 0, 0.4);
+        --gs-shadow-xl:
+            0 20px 25px rgba(0, 0, 0, 0.5), 0 8px 10px rgba(0, 0, 0, 0.4);
+        --gs-shadow-primary: 0 10px 15px rgba(255, 214, 0, 0.3);
+        --gs-primary-shadow: rgba(204, 171, 0, 0.85);
+    }
+}
+
+/* =====================================================
+   2. RESET & BASE STYLES
+   ===================================================== */
+
+*,
+*::before,
+*::after {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+html {
+    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+}
+
+body {
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-base);
+    line-height: var(--gs-leading-normal);
+    color: var(--gs-text);
+    background-color: var(--gs-bg);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+}
+
+/* Branded selection — yellow primary on inverse text. */
+::selection {
+    background: var(--gs-primary);
+    color: var(--gs-text-inverse);
+}
+
+/* Default link colour — exclude sidebar NavLinks + logo (scoped in NavMenu). */
+a:not(.sidebar-nav-item):not(.nav-logo-link) {
+    color: var(--gs-primary);
+    text-decoration: none;
+    transition: color var(--gs-transition-fast);
+}
+
+a:not(.sidebar-nav-item):not(.nav-logo-link):hover {
+    color: var(--gs-primary-hover);
+}
+
+/* Inline links inside prose / table cells / form copy get a subtle
+   underline by default. Buttons-as-links and nav anchors opt out via
+   class (.gs-btn, .gs-nav-link, .gs-tab, .sidebar-nav-item, .nav-logo-link, etc.) — this rule targets the
+   <p>/<li>/<td>/<dd>/<blockquote> contexts only. */
+:where(p, li, dd, blockquote, td, .gs-prose) > a:not([class]),
+:where(p, li, dd, blockquote, td, .gs-prose) > a.gs-link {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.18em;
+    text-decoration-color: color-mix(
+        in srgb,
+        var(--gs-primary) 55%,
+        transparent
+    );
+}
+
+:where(p, li, dd, blockquote, td, .gs-prose) > a:not([class]):hover,
+:where(p, li, dd, blockquote, td, .gs-prose) > a.gs-link:hover {
+    text-decoration-thickness: 2px;
+    text-decoration-color: var(--gs-primary);
+}
+
+img {
+    max-width: 100%;
+    height: auto;
+}
+
+/* =====================================================
+   3. TYPOGRAPHY
+   ===================================================== */
+
+/* Headers - Industrial Bold Uppercase
+   Sizes use the explicit token scale; line-height + weight come from
+   the ladder tokens so the rhythm stays consistent across overrides. */
+.gs-header-xl {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-4xl);
+    font-weight: var(--gs-weight-black);
+    letter-spacing: var(--gs-tracking-tight);
+    line-height: var(--gs-leading-tight);
+    text-transform: uppercase;
+    color: var(--gs-text);
+}
+
+.gs-header-lg {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-2xl);
+    font-weight: var(--gs-weight-black);
+    letter-spacing: var(--gs-tracking-tight);
+    line-height: var(--gs-leading-tight);
+    text-transform: uppercase;
+    color: var(--gs-text);
+}
+
+.gs-header-md {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-xl);
+    font-weight: var(--gs-weight-bold);
+    letter-spacing: var(--gs-tracking-tight);
+    line-height: var(--gs-leading-snug);
+    color: var(--gs-text);
+}
+
+.gs-header-sm {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-lg);
+    font-weight: var(--gs-weight-bold);
+    line-height: var(--gs-leading-snug);
+    color: var(--gs-text);
+}
+
+/* Labels - Small Uppercase */
+.gs-label {
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-xs);
+    font-weight: var(--gs-weight-black);
+    letter-spacing: var(--gs-tracking-widest);
+    text-transform: uppercase;
+    color: var(--gs-text-muted);
+    line-height: var(--gs-leading-tight);
+}
+
+.gs-label-sm {
+    font-size: 9px;
+    letter-spacing: var(--gs-tracking-wider);
+}
+
+/* Brand microlabel — semibold, uppercase, tracked-out. Use it for
+   section headers inside DashboardCard, KPI captions, kicker copy. */
+.gs-microlabel {
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-xs);
+    font-weight: var(--gs-weight-semibold);
+    letter-spacing: var(--gs-tracking-wider);
+    text-transform: uppercase;
+    color: var(--gs-text-muted);
+    line-height: var(--gs-leading-tight);
+}
+
+/* Monospace */
+.gs-mono {
+    font-family: var(--gs-font-mono);
+    font-size: var(--gs-text-sm);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Tabular numerics — opt-in for any element that needs column-aligned
+   digits without forcing the mono face. Pairs naturally with sans body. */
+.gs-numeric,
+.gs-tabular-nums {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings:
+        "tnum" 1,
+        "lnum" 1;
+}
+
+/* Element-level h1–h6 ladder — pulled from the fluid scale so any
+   page using semantic headings inherits the rhythm without a class. */
+:where(h1) {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-fluid-h1);
+    font-weight: var(--gs-weight-black);
+    line-height: var(--gs-leading-tight);
+    letter-spacing: var(--gs-tracking-tight);
+    color: var(--gs-text);
+}
+:where(h2) {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-fluid-h2);
+    font-weight: var(--gs-weight-bold);
+    line-height: var(--gs-leading-tight);
+    letter-spacing: var(--gs-tracking-tight);
+    color: var(--gs-text);
+}
+:where(h3) {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-fluid-h3);
+    font-weight: var(--gs-weight-bold);
+    line-height: var(--gs-leading-snug);
+    color: var(--gs-text);
+}
+:where(h4) {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-fluid-h4);
+    font-weight: var(--gs-weight-semibold);
+    line-height: var(--gs-leading-snug);
+    color: var(--gs-text);
+}
+:where(h5) {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-fluid-h5);
+    font-weight: var(--gs-weight-semibold);
+    line-height: var(--gs-leading-snug);
+    color: var(--gs-text);
+}
+:where(h6) {
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-fluid-h6);
+    font-weight: var(--gs-weight-semibold);
+    line-height: var(--gs-leading-snug);
+    color: var(--gs-text);
+}
+
+/* Paragraph rhythm — sequential <p> tighter than heading→<p> so the
+   visual gap reflects the structural relationship. Uses em so the
+   spacing scales with the surrounding font-size. */
+:where(p) {
+    margin-block: 0.75em;
+    line-height: var(--gs-leading-normal);
+}
+:where(p):first-child {
+    margin-top: 0;
+}
+:where(p):last-child {
+    margin-bottom: 0;
+}
+:where(h1, h2, h3, h4, h5, h6) + p {
+    margin-top: 0.5em;
+}
+
+/* Long-form / prose container — caps measure for readability. */
+.gs-prose {
+    line-height: var(--gs-leading-relaxed);
+}
+.gs-prose :where(p, li, blockquote) {
+    max-width: 65ch;
+}
+.gs-prose :where(h2, h3, h4) {
+    margin-top: 1.25em;
+}
+
+/* Text Colors */
+.gs-text-primary {
+    color: var(--gs-primary);
+}
+.gs-text-muted {
+    color: var(--gs-text-muted);
+}
+.gs-text-light {
+    color: var(--gs-text-light);
+}
+.gs-text-success {
+    color: var(--gs-success);
+}
+.gs-text-warning {
+    color: var(--gs-warning);
+}
+.gs-text-danger {
+    color: var(--gs-danger);
+}
+.gs-text-inverse {
+    color: var(--gs-text-inverse);
+}
+
+/* =====================================================
+   4. LAYOUT UTILITIES
+   ===================================================== */
+
+/* Container */
+.gs-container {
+    width: 100%;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 0 var(--gs-space-6);
+}
+
+.gs-container-fluid {
+    width: 100%;
+    padding: 0 var(--gs-space-6);
+}
+
+/* Flexbox */
+.gs-flex {
+    display: flex;
+}
+.gs-inline-flex {
+    display: inline-flex;
+}
+.gs-flex-col {
+    flex-direction: column;
+}
+.gs-flex-row {
+    flex-direction: row;
+}
+.gs-flex-wrap {
+    flex-wrap: wrap;
+}
+.gs-flex-1 {
+    flex: 1 1 0%;
+}
+.gs-flex-auto {
+    flex: 1 1 auto;
+}
+.gs-flex-none {
+    flex: none;
+}
+
+/* Justify */
+.gs-justify-start {
+    justify-content: flex-start;
+}
+.gs-justify-end {
+    justify-content: flex-end;
+}
+.gs-justify-center {
+    justify-content: center;
+}
+.gs-justify-between {
+    justify-content: space-between;
+}
+.gs-justify-around {
+    justify-content: space-around;
+}
+
+/* Align */
+.gs-items-start {
+    align-items: flex-start;
+}
+.gs-items-end {
+    align-items: flex-end;
+}
+.gs-items-center {
+    align-items: center;
+}
+.gs-items-stretch {
+    align-items: stretch;
+}
+
+/* Gap */
+.gs-gap-1 {
+    gap: var(--gs-space-1);
+}
+.gs-gap-2 {
+    gap: var(--gs-space-2);
+}
+.gs-gap-3 {
+    gap: var(--gs-space-3);
+}
+.gs-gap-4 {
+    gap: var(--gs-space-4);
+}
+.gs-gap-5 {
+    gap: var(--gs-space-5);
+}
+.gs-gap-6 {
+    gap: var(--gs-space-6);
+}
+.gs-gap-8 {
+    gap: var(--gs-space-8);
+}
+
+/* Grid */
+.gs-grid {
+    display: grid;
+}
+.gs-grid-cols-1 {
+    grid-template-columns: repeat(1, minmax(0, 1fr));
+}
+.gs-grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.gs-grid-cols-3 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.gs-grid-cols-4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.gs-grid-cols-6 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.gs-grid-cols-12 {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+}
+
+/* Display */
+.gs-hidden {
+    display: none;
+}
+.gs-block {
+    display: block;
+}
+.gs-inline {
+    display: inline;
+}
+.gs-inline-block {
+    display: inline-block;
+}
+
+/* =====================================================
+   5. SPACING UTILITIES
+   ===================================================== */
+
+/* Margin */
+.gs-m-0 {
+    margin: 0;
+}
+.gs-m-1 {
+    margin: var(--gs-space-1);
+}
+.gs-m-2 {
+    margin: var(--gs-space-2);
+}
+.gs-m-3 {
+    margin: var(--gs-space-3);
+}
+.gs-m-4 {
+    margin: var(--gs-space-4);
+}
+.gs-m-6 {
+    margin: var(--gs-space-6);
+}
+.gs-m-8 {
+    margin: var(--gs-space-8);
+}
+.gs-m-auto {
+    margin: auto;
+}
+
+.gs-mt-0 {
+    margin-top: 0;
+}
+.gs-mt-1 {
+    margin-top: var(--gs-space-1);
+}
+.gs-mt-2 {
+    margin-top: var(--gs-space-2);
+}
+.gs-mt-3 {
+    margin-top: var(--gs-space-3);
+}
+.gs-mt-4 {
+    margin-top: var(--gs-space-4);
+}
+.gs-mt-6 {
+    margin-top: var(--gs-space-6);
+}
+.gs-mt-8 {
+    margin-top: var(--gs-space-8);
+}
+
+.gs-mb-0 {
+    margin-bottom: 0;
+}
+.gs-mb-1 {
+    margin-bottom: var(--gs-space-1);
+}
+.gs-mb-2 {
+    margin-bottom: var(--gs-space-2);
+}
+.gs-mb-3 {
+    margin-bottom: var(--gs-space-3);
+}
+.gs-mb-4 {
+    margin-bottom: var(--gs-space-4);
+}
+.gs-mb-6 {
+    margin-bottom: var(--gs-space-6);
+}
+.gs-mb-8 {
+    margin-bottom: var(--gs-space-8);
+}
+
+.gs-ml-auto {
+    margin-left: auto;
+}
+.gs-mr-auto {
+    margin-right: auto;
+}
+.gs-mx-auto {
+    margin-left: auto;
+    margin-right: auto;
+}
+
+/* Padding */
+.gs-p-0 {
+    padding: 0;
+}
+.gs-p-1 {
+    padding: var(--gs-space-1);
+}
+.gs-p-2 {
+    padding: var(--gs-space-2);
+}
+.gs-p-3 {
+    padding: var(--gs-space-3);
+}
+.gs-p-4 {
+    padding: var(--gs-space-4);
+}
+.gs-p-5 {
+    padding: var(--gs-space-5);
+}
+.gs-p-6 {
+    padding: var(--gs-space-6);
+}
+.gs-p-8 {
+    padding: var(--gs-space-8);
+}
+
+.gs-px-2 {
+    padding-left: var(--gs-space-2);
+    padding-right: var(--gs-space-2);
+}
+.gs-px-3 {
+    padding-left: var(--gs-space-3);
+    padding-right: var(--gs-space-3);
+}
+.gs-px-4 {
+    padding-left: var(--gs-space-4);
+    padding-right: var(--gs-space-4);
+}
+.gs-px-6 {
+    padding-left: var(--gs-space-6);
+    padding-right: var(--gs-space-6);
+}
+
+.gs-py-2 {
+    padding-top: var(--gs-space-2);
+    padding-bottom: var(--gs-space-2);
+}
+.gs-py-3 {
+    padding-top: var(--gs-space-3);
+    padding-bottom: var(--gs-space-3);
+}
+.gs-py-4 {
+    padding-top: var(--gs-space-4);
+    padding-bottom: var(--gs-space-4);
+}
+.gs-py-6 {
+    padding-top: var(--gs-space-6);
+    padding-bottom: var(--gs-space-6);
+}
+
+/* =====================================================
+   6. FORM ELEMENTS
+   ===================================================== */
+
+.gs-input,
+.gs-select,
+.gs-textarea {
+    width: 100%;
+    padding: var(--gs-space-3) var(--gs-space-4);
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-base);
+    font-weight: 500;
+    color: var(--gs-text);
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    transition: all var(--gs-transition-fast);
+    outline: none;
+}
+
+.gs-input:focus,
+.gs-select:focus,
+.gs-textarea:focus {
+    border-color: var(--gs-primary);
+    box-shadow: 0 0 0 3px rgba(255, 214, 0, 0.1);
+}
+
+.gs-input::placeholder,
+.gs-textarea::placeholder {
+    color: var(--gs-text-light);
+    font-weight: 400;
+}
+
+.gs-input:disabled,
+.gs-select:disabled,
+.gs-textarea:disabled {
+    background-color: var(--gs-bg);
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
+/* type=date: native calendar icon is dark-on-dark in Chromium; brighten in dark / HC themes */
+[data-theme="dark"] input[type="date"].gs-input,
+[data-theme="high-contrast"] input[type="date"].gs-input {
+    color-scheme: dark;
+}
+
+[data-theme="dark"] input[type="date"].gs-input::-webkit-calendar-picker-indicator,
+[data-theme="high-contrast"] input[type="date"].gs-input::-webkit-calendar-picker-indicator {
+    filter: invert(1) brightness(1.15);
+    opacity: 0.95;
+    cursor: pointer;
+}
+
+.gs-input--compact {
+    padding: 6px 4px;
+    font-size: 1rem;
+    font-weight: 600;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    text-align: center;
+    height: 40px;
+    letter-spacing: 0.03em;
+    line-height: 1.4;
+    color: var(--gs-text);
+}
+
+select.gs-input--compact {
+    padding: 6px 20px 6px 6px;
+    text-align: left;
+    text-align-last: center;
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23888' fill='none' stroke-width='1.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 6px center;
+    background-size: 10px;
+}
+
+input[type="number"].gs-input--compact {
+    -moz-appearance: textfield;
+}
+
+input[type="number"].gs-input--compact::-webkit-inner-spin-button,
+input[type="number"].gs-input--compact::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+    display: none;
+}
+
+/* Input with error */
+.gs-input-error {
+    border-color: var(--gs-danger);
+}
+
+.gs-input-error:focus {
+    box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.1);
+}
+
+/* Form Label */
+.gs-form-label {
+    display: block;
+    font-size: var(--gs-text-xs);
+    font-weight: 900;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--gs-text-muted);
+    margin-bottom: var(--gs-space-2);
+}
+
+.gs-form-label-required::after {
+    content: " *";
+    color: var(--gs-danger);
+}
+
+/* Form Help Text */
+.gs-form-help {
+    display: block;
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text-light);
+    margin-top: var(--gs-space-1);
+}
+
+/* Form Error Message */
+.gs-form-error {
+    display: block;
+    font-size: var(--gs-text-sm);
+    color: var(--gs-danger);
+    margin-top: var(--gs-space-1);
+}
+
+/* Form Group */
+.gs-form-group {
+    margin-bottom: var(--gs-space-5);
+}
+
+/* =====================================================
+   7. BUTTONS
+   ===================================================== */
+
+.gs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--gs-space-2);
+    padding: var(--gs-space-3) var(--gs-space-5);
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-sm);
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    text-decoration: none;
+    border: none;
+    border-radius: var(--gs-radius-md);
+    cursor: pointer;
+    transition: all var(--gs-transition-base);
+    outline: none;
+    min-height: 44px;
+}
+
+.gs-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    /* Wave 1 polish: disabled buttons read as inactive — no transform on hover/active. */
+    filter: grayscale(0.35);
+    transform: none !important;
+    box-shadow: none !important;
+}
+
+/* Button Focus States - Accessibility */
+.gs-btn:focus {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+.gs-btn:focus:not(:focus-visible) {
+    outline: none;
+}
+
+.gs-btn:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+/* Button Variants */
+/* Button variants — combined selectors cover both legacy hyphen names
+   (.gs-btn-primary) and BEM modifier names (.gs-btn--primary). The
+   formerly-separate alias block in section 24 is now deleted. */
+.gs-btn-primary,
+.gs-btn--primary {
+    background-color: var(--gs-primary);
+    color: var(--gs-text-inverse);
+    /* Pencil identity (wave 7): tactile spring transition so the button
+       reads like a physical stamp on press. transform-only spring to
+       preserve color/background base transition. */
+    transition:
+        background-color var(--gs-transition-base),
+        transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+        box-shadow 180ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .gs-btn-primary:hover:not(:disabled),
+    .gs-btn--primary:hover:not(:disabled) {
+        background-color: var(--gs-primary-hover);
+        /* Wave 7: subtle 1px lift + 4px solid stamp underneath = "ready to stamp". */
+        transform: translateY(-1px);
+        box-shadow:
+            0 4px 0 0 var(--gs-primary-shadow),
+            0 6px 12px -2px rgba(0, 0, 0, 0.18);
+    }
+}
+
+.gs-btn-primary:active:not(:disabled),
+.gs-btn--primary:active:not(:disabled) {
+    /* Wave 7: stamp lands — hover lift collapses, shadow disappears. */
+    transform: translateY(0);
+    box-shadow: 0 0 0 0 var(--gs-primary-shadow);
+}
+
+.gs-btn-secondary,
+.gs-btn--secondary {
+    background-color: var(--gs-dark);
+    color: var(--gs-text);
+    border: 1px solid var(--gs-border);
+}
+
+.gs-btn-secondary:hover:not(:disabled),
+.gs-btn--secondary:hover:not(:disabled) {
+    background-color: var(--gs-dark-accent);
+    transform: translateY(-2px);
+}
+
+.gs-btn-outline,
+.gs-btn--outline {
+    background-color: transparent;
+    color: var(--gs-text);
+    border: 1px solid var(--gs-border);
+}
+
+.gs-btn-outline:hover:not(:disabled),
+.gs-btn--outline:hover:not(:disabled) {
+    border-color: var(--gs-primary);
+    color: var(--gs-primary);
+    background-color: var(--gs-primary-light);
+}
+
+.gs-btn-ghost,
+.gs-btn--ghost {
+    background-color: transparent;
+    color: var(--gs-text-muted);
+}
+
+.gs-btn-ghost:hover:not(:disabled),
+.gs-btn--ghost:hover:not(:disabled) {
+    background-color: var(--gs-bg);
+    color: var(--gs-text);
+}
+
+.gs-btn-danger,
+.gs-btn--danger {
+    background-color: var(--gs-danger);
+    color: #ffffff;
+}
+
+.gs-btn-danger:hover:not(:disabled),
+.gs-btn--danger:hover:not(:disabled) {
+    background-color: #dc2626;
+    transform: translateY(-2px);
+}
+
+.gs-btn-success,
+.gs-btn--success {
+    background-color: var(--gs-success, #16a34a);
+    color: #ffffff;
+}
+
+.gs-btn-success:hover:not(:disabled),
+.gs-btn--success:hover:not(:disabled) {
+    background-color: #15803d;
+    transform: translateY(-2px);
+}
+
+.gs-btn-success:active:not(:disabled),
+.gs-btn--success:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+/* Button Sizes — combined selectors */
+.gs-btn-sm,
+.gs-btn--sm {
+    padding: var(--gs-space-2) var(--gs-space-3);
+    font-size: var(--gs-text-xs);
+    min-height: 32px;
+}
+
+.gs-btn-lg,
+.gs-btn--lg {
+    padding: var(--gs-space-4) var(--gs-space-8);
+    font-size: var(--gs-text-md);
+    min-height: 52px;
+}
+
+/* Icon Button */
+.gs-btn-icon {
+    padding: var(--gs-space-2);
+    min-width: 44px;
+}
+
+.gs-btn-icon.gs-btn-sm {
+    padding: var(--gs-space-1);
+    min-width: 32px;
+    min-height: 32px;
+}
+
+/* Theme Toggle Button */
+.gs-theme-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    background: var(--gs-surface);
+    color: var(--gs-text-muted);
+    cursor: pointer;
+    transition: all var(--gs-transition-base);
+}
+
+.gs-theme-toggle:hover {
+    border-color: var(--gs-primary);
+    color: var(--gs-primary);
+}
+
+.gs-theme-toggle:focus {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+/* =====================================================
+   8. CARDS & SURFACES
+   ===================================================== */
+
+.gs-card {
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-lg);
+    overflow: hidden;
+}
+
+.gs-card-body {
+    padding: var(--gs-space-6);
+}
+
+/* Dashboard Card (Browser Chrome Style) */
+.gs-dashboard-card {
+    background-color: var(--gs-surface);
+    border-radius: var(--gs-radius-xl);
+    border: 1px solid var(--gs-border);
+    box-shadow: var(--gs-shadow-xl);
+    overflow: hidden;
+}
+
+.gs-dashboard-card__header {
+    background-color: var(--bg-row);
+    padding: var(--gs-space-3) var(--gs-space-5);
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-4);
+}
+
+.gs-dashboard-card__dots {
+    display: flex;
+    gap: var(--gs-space-2);
+}
+
+.gs-dashboard-card__dot {
+    width: 12px;
+    height: 12px;
+    border-radius: var(--gs-radius-full);
+}
+
+.gs-dashboard-card__dot--red {
+    background-color: var(--gs-primary);
+}
+.gs-dashboard-card__dot--yellow {
+    background-color: var(--gray-500);
+}
+.gs-dashboard-card__dot--green {
+    background-color: var(--gray-600);
+}
+
+.gs-dashboard-card__title {
+    font-family: var(--gs-font-mono);
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text-light);
+}
+
+.gs-dashboard-card__actions {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.gs-dashboard-card__body {
+    padding: var(--gs-space-6);
+}
+
+.gs-dashboard-card__body--no-padding {
+    padding: 0;
+}
+
+/* Stat Card — canonical KPI / stat tile primitive (used by <StatCard /> component). */
+.gs-stat-card {
+    background-color: var(--bg-row);
+    padding: var(--gs-space-5);
+    border-left: 4px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: var(--gs-space-3);
+    /* Wave 1 polish: only animate the props that actually change on hover
+       — avoids full-property repaint and lets us pair ease-out (lift)
+       with ease-spring is overkill here, ease-out reads as confident. */
+    transition:
+        transform var(--gs-duration-fast) var(--gs-ease-out),
+        box-shadow var(--gs-duration-fast) var(--gs-ease-out),
+        border-color var(--gs-duration-fast) var(--gs-ease-out);
+    color: var(--gs-text);
+    text-align: left;
+}
+
+/* Hover lift gated by hover capability — touch devices skip the lift
+   (already neutralised in the @media (hover: none) block far below). */
+@media (hover: hover) {
+    .gs-stat-card:hover {
+        transform: translateY(-2px) scale(1.01);
+        box-shadow: var(--gs-shadow-md);
+    }
+}
+
+/* Size variants */
+.gs-stat-card--sm {
+    padding: var(--gs-space-3) var(--gs-space-4);
+}
+
+.gs-stat-card--lg {
+    padding: var(--gs-space-5);
+}
+
+/* Clickable variant — render as <button>, with focus + hover affordances. */
+.gs-stat-card--clickable {
+    cursor: pointer;
+    width: 100%;
+    border-top: 1px solid var(--gs-border);
+    border-right: 1px solid var(--gs-border);
+    border-bottom: 1px solid var(--gs-border);
+    font: inherit;
+}
+
+.gs-stat-card--clickable:hover {
+    border-color: var(--gs-primary);
+    border-left-color: var(--gs-primary);
+}
+
+.gs-stat-card--clickable:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+/* BEM internals */
+.gs-stat-card__content {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    flex: 1;
+    min-width: 0;
+}
+
+.gs-stat-card__label {
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    font-weight: 600;
+}
+
+.gs-stat-card__value {
+    font-family: var(--gs-font-heading, "Space Grotesk", sans-serif);
+    font-weight: 700;
+    color: var(--gs-text);
+    line-height: 1.1;
+    font-size: var(--gs-text-2xl);
+}
+
+.gs-stat-card--lg .gs-stat-card__value {
+    font-size: var(--gs-text-4xl);
+}
+
+.gs-stat-card__subtitle {
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text-muted);
+}
+
+.gs-stat-card__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    border-radius: var(--gs-radius-sm);
+    background: var(--gs-bg);
+    color: var(--gs-text-muted);
+    flex-shrink: 0;
+}
+
+.gs-stat-card--lg .gs-stat-card__icon {
+    width: 44px;
+    height: 44px;
+}
+
+.gs-stat-card__trend {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-1);
+    font-size: var(--gs-text-sm);
+    font-weight: 600;
+}
+
+.gs-stat-card__trend--up {
+    color: var(--gs-success);
+}
+
+.gs-stat-card__trend--down {
+    color: var(--gs-danger);
+}
+
+/* Stat card variants — combined selectors cover both legacy hyphen and BEM names. */
+.gs-stat-card-red,
+.gs-stat-card--red,
+.gs-stat-card--primary {
+    border-left-color: var(--gs-primary);
+}
+.gs-stat-card-dark,
+.gs-stat-card--dark {
+    border-left-color: var(--gs-dark);
+}
+.gs-stat-card-success,
+.gs-stat-card--success {
+    border-left-color: var(--gs-success);
+}
+.gs-stat-card-warning,
+.gs-stat-card--warning {
+    border-left-color: var(--gs-warning);
+}
+.gs-stat-card--danger {
+    border-left-color: var(--gs-danger);
+}
+.gs-stat-card--info {
+    border-left-color: var(--gs-info, var(--gs-primary));
+}
+
+.gs-stat-card-alert {
+    background-color: var(--bg-card);
+    color: var(--gs-text);
+    border-left-color: var(--gs-primary);
+}
+
+/* e-Fatura geçmişi — 6 KPI tek satır */
+.gs-page-shell__body > .einv-stats-row,
+.einv-stats-row[role="group"] {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--gs-space-3);
+    margin-bottom: var(--gs-space-4);
+    width: 100%;
+}
+
+.einv-stats-row > .gs-stat-card {
+    min-width: 0;
+}
+
+@media (max-width: 1200px) {
+    .gs-page-shell__body > .einv-stats-row,
+    .einv-stats-row[role="group"] {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .gs-page-shell__body > .einv-stats-row,
+    .einv-stats-row[role="group"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 767px) {
+    .gs-stat-card--lg .gs-stat-card__value {
+        font-size: var(--gs-text-2xl);
+    }
+    .gs-stat-card--lg .gs-stat-card__icon {
+        width: 36px;
+        height: 36px;
+    }
+}
+
+.gs-stat-value {
+    font-size: var(--gs-text-2xl);
+    font-weight: 900;
+    letter-spacing: -1px;
+    margin-top: var(--gs-space-2);
+    display: block;
+}
+
+.gs-stat-trend {
+    font-size: var(--gs-text-sm);
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-1);
+    margin-top: var(--gs-space-1);
+}
+
+.gs-stat-trend-up {
+    color: var(--gs-success);
+}
+.gs-stat-trend-down {
+    color: var(--gs-danger);
+}
+
+.gs-stat-icon {
+    color: var(--gs-text-light);
+}
+
+/* =====================================================
+   9. TABLES
+   ===================================================== */
+
+.gs-table-container {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.gs-table {
+    width: 100%;
+    border-collapse: collapse;
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    overflow: hidden;
+}
+
+.gs-table th {
+    background-color: var(--bg-row);
+    padding: var(--gs-space-3) var(--gs-space-4);
+    text-align: left;
+    font-size: var(--gs-text-xs);
+    font-weight: 900;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: var(--gs-text-muted);
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.gs-table td {
+    padding: var(--gs-space-4);
+    border-bottom: 1px solid var(--gs-border);
+    font-size: var(--gs-text-base);
+    color: var(--gs-text);
+}
+
+.gs-table tbody tr {
+    transition: background-color var(--gs-transition-fast);
+}
+
+.gs-table tbody tr:hover {
+    background-color: var(--bg-row);
+}
+
+.gs-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+/* Table Cell Types */
+.gs-table-cell-code {
+    font-family: var(--gs-font-mono);
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text-muted);
+}
+
+.gs-table-cell-name {
+    font-weight: 700;
+    color: var(--gs-text);
+}
+
+.gs-table-cell-mono {
+    font-family: var(--gs-font-mono);
+}
+
+.gs-table-cell-actions {
+    display: flex;
+    gap: var(--gs-space-2);
+    justify-content: flex-end;
+}
+
+/* =====================================================
+   10. BADGES
+   ===================================================== */
+
+.gs-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: var(--gs-space-1) var(--gs-space-2);
+    font-size: 9px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-radius: var(--gs-radius-sm);
+}
+
+/* Badge variants — combined selectors cover both legacy hyphen and BEM names. */
+.gs-badge-primary,
+.gs-badge--primary {
+    background-color: var(--gs-primary-light);
+    color: var(--gs-primary);
+}
+
+.gs-badge-dark,
+.gs-badge--dark {
+    background-color: var(--bg-card);
+    color: var(--gs-text);
+}
+
+.gs-badge-success,
+.gs-badge--success {
+    background-color: var(--gs-success-bg);
+    color: var(--gs-success);
+}
+
+.gs-badge-warning,
+.gs-badge--warning {
+    background-color: var(--gs-warning-bg);
+    color: var(--gs-warning);
+}
+
+.gs-badge-danger,
+.gs-badge--danger {
+    background-color: var(--gs-danger-bg);
+    color: var(--gs-danger);
+}
+
+.gs-badge-info,
+.gs-badge--info {
+    background-color: var(--gs-info-bg);
+    color: var(--gs-info);
+}
+
+.gs-badge-muted,
+.gs-badge--light {
+    background-color: var(--bg-row);
+    color: var(--gs-text-muted);
+}
+
+/* =====================================================
+   11. ALERTS
+   ===================================================== */
+
+.gs-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--gs-space-3);
+    padding: var(--gs-space-4);
+    background-color: var(--bg-card);
+    border-left: 4px solid var(--gs-primary);
+    border-radius: var(--gs-radius-sm);
+    color: var(--gs-text);
+}
+
+.gs-alert-icon,
+.gs-alert__icon {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.gs-alert-content,
+.gs-alert__content {
+    flex: 1;
+}
+
+.gs-alert-title {
+    display: block;
+    font-weight: 700;
+    margin-bottom: var(--gs-space-1);
+}
+
+.gs-alert-message {
+    font-size: var(--gs-text-sm);
+    opacity: 0.9;
+}
+
+.gs-alert-close,
+.gs-alert__close {
+    background: none;
+    border: none;
+    color: var(--gs-text-light);
+    cursor: pointer;
+    padding: var(--gs-space-1);
+    opacity: 0.7;
+    transition: opacity var(--gs-transition-fast);
+}
+
+.gs-alert-close:hover,
+.gs-alert__close:hover {
+    opacity: 1;
+}
+
+/* Alert variants — combined selectors cover both legacy hyphen and BEM names. */
+.gs-alert-success,
+.gs-alert--success {
+    background-color: var(--gs-success-bg);
+    border-color: var(--gs-success);
+    color: var(--gs-success);
+}
+
+.gs-alert-warning,
+.gs-alert--warning {
+    background-color: var(--gs-warning-bg);
+    border-color: var(--gs-warning);
+    color: var(--gs-warning);
+}
+
+.gs-alert-danger,
+.gs-alert--danger {
+    background-color: var(--gs-danger-bg);
+    border-color: var(--gs-danger);
+    color: var(--gs-danger);
+}
+
+.gs-alert-info,
+.gs-alert--info {
+    background-color: var(--gs-info-bg);
+    border-color: var(--gs-info);
+    color: var(--gs-info);
+}
+
+/* =====================================================
+   12. PROGRESS BAR
+   ===================================================== */
+
+.gs-progress {
+    height: 8px;
+    background-color: var(--gs-border);
+    border-radius: var(--gs-radius-full);
+    overflow: hidden;
+}
+
+.gs-progress-bar {
+    height: 100%;
+    background-color: var(--bg-card);
+    border-radius: var(--gs-radius-full);
+    transition: width var(--gs-transition-slow);
+}
+
+.gs-progress-bar-primary {
+    background-color: var(--gs-primary);
+}
+
+.gs-progress-bar-success {
+    background-color: var(--gs-success);
+}
+
+/* =====================================================
+   13. BAR CHART (CSS Only)
+   ===================================================== */
+
+.gs-bar-chart {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--gs-space-2);
+    height: 100px;
+    padding: var(--gs-space-4) 0;
+}
+
+.gs-bar-chart-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.gs-bar-chart-bar {
+    width: 100%;
+    background-color: var(--gray-500);
+    border-radius: var(--gs-radius-sm) var(--gs-radius-sm) 0 0;
+    transition: height var(--gs-transition-slow);
+    position: relative;
+}
+
+.gs-bar-chart-bar-highlight {
+    background-color: var(--gs-primary);
+}
+
+.gs-bar-chart-label {
+    font-size: var(--gs-text-xs);
+    color: var(--gs-text-light);
+}
+
+.gs-bar-chart-value {
+    font-size: var(--gs-text-xs);
+    font-weight: 700;
+    color: var(--gs-text);
+    position: absolute;
+    top: -20px;
+    left: 50%;
+    transform: translateX(-50%);
+}
+
+/* =====================================================
+   14. MOBILE CARD
+   The single canonical implementation lives in section 38 (BEM `__`
+   separator). The hyphen-separated variant defined here was unused
+   in any .razor markup and contradicted the BEM block; deleted to
+   collapse three competing implementations into one.
+   ===================================================== */
+
+/* =====================================================
+   15. TABS
+   ===================================================== */
+
+.gs-tabs {
+    display: flex;
+    gap: var(--gs-space-1);
+    border-bottom: 1px solid var(--gs-border);
+    margin-bottom: var(--gs-space-6);
+}
+
+.gs-tab {
+    padding: var(--gs-space-3) var(--gs-space-4);
+    font-size: var(--gs-text-sm);
+    font-weight: 700;
+    color: var(--gs-text-muted);
+    background: none;
+    border: none;
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+    transition: all var(--gs-transition-fast);
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.gs-tab:hover {
+    color: var(--gs-text);
+}
+
+.gs-tab-active,
+.gs-tab--active {
+    color: var(--gs-primary);
+    border-bottom-color: var(--gs-primary);
+}
+
+/* =====================================================
+   16. LOADING & EMPTY STATES
+   ===================================================== */
+
+.gs-spinner {
+    width: 24px;
+    height: 24px;
+    border: 2px solid var(--gs-border);
+    border-top-color: var(--gs-primary);
+    border-radius: var(--gs-radius-full);
+    animation: gs-spin 0.8s linear infinite;
+}
+
+@keyframes gs-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* .gs-loading / .gs-loading--centered / .gs-loading__spinner removed —
+   replaced everywhere by <SkeletonLoader /> (canonical loading dialect).
+   See claudedocs/ui-rewrite-verify-2026-05-11/06-visual-parity.md §I6. */
+
+.gs-empty {
+    text-align: center;
+    padding: var(--gs-space-12);
+    color: var(--gs-text-muted);
+}
+
+.gs-empty-icon {
+    margin-bottom: var(--gs-space-4);
+    opacity: 0.5;
+}
+
+.gs-empty-title {
+    font-weight: 700;
+    margin-bottom: var(--gs-space-2);
+}
+
+/* =====================================================
+   17. RESPONSIVE UTILITIES
+   ===================================================== */
+
+/* Mobile First Breakpoints */
+/* sm: 640px, md: 768px, lg: 1024px, xl: 1280px */
+
+@media (max-width: 767px) {
+    .gs-hidden-mobile {
+        display: none !important;
+    }
+    .gs-show-mobile {
+        display: block !important;
+    }
+
+    .gs-container {
+        padding: 0 var(--gs-space-4);
+    }
+
+    .gs-grid-cols-2,
+    .gs-grid-cols-3,
+    .gs-grid-cols-4 {
+        grid-template-columns: 1fr;
+    }
+
+    .gs-header-xl {
+        font-size: var(--gs-text-2xl);
+    }
+
+    .gs-header-lg {
+        font-size: var(--gs-text-xl);
+    }
+}
+
+@media (min-width: 768px) {
+    .gs-hidden-desktop {
+        display: none !important;
+    }
+    .gs-show-desktop {
+        display: block !important;
+    }
+
+    .gs-md\:grid-cols-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .gs-md\:grid-cols-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .gs-md\:grid-cols-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+}
+
+@media (min-width: 1024px) {
+    .gs-lg\:grid-cols-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .gs-lg\:grid-cols-4 {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+    .gs-lg\:grid-cols-6 {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+    }
+}
+
+/* =====================================================
+   18. ANIMATIONS
+   ===================================================== */
+
+@keyframes gs-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes gs-slide-up {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes gs-pulse {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+.gs-animate-fade-in {
+    animation: gs-fade-in var(--gs-transition-base);
+}
+
+.gs-animate-slide-up {
+    animation: gs-slide-up var(--gs-transition-slow);
+}
+
+.gs-animate-pulse {
+    animation: gs-pulse 2s ease-in-out infinite;
+}
+
+/* New Keyframe Animations */
+@keyframes gs-page-enter {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes gs-row-enter {
+    from {
+        opacity: 0;
+        transform: translateX(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+@keyframes gs-card-pop {
+    0% {
+        opacity: 0;
+        transform: scale(0.95);
+    }
+    70% {
+        transform: scale(1.02);
+    }
+    100% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes gs-shake {
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+    25% {
+        transform: translateX(-5px);
+    }
+    75% {
+        transform: translateX(5px);
+    }
+}
+
+/* Page content animation
+   Wave 1 polish: shortened from 300ms to 180ms (--gs-duration-fast)
+   for a snappier feel on route changes. PageShell body shares the
+   same animation so the inner content also fades in cleanly. */
+.gs-page,
+.gs-page-shell__body {
+    animation: gs-page-enter var(--gs-duration-fast) var(--gs-ease-out);
+}
+
+/* Table rows stagger animation
+   Wave 1 polish: extended stagger to 8 rows (60ms each), capped after
+   row 8 so long lists never feel laggy. Disabled below 768px to protect
+   mobile first-paint perf — touch lists already feel snappy without it. */
+.gs-table__row {
+    animation: gs-row-enter var(--gs-duration-fast) var(--gs-ease-out) backwards;
+}
+.gs-table__row:nth-child(1) {
+    animation-delay: 0ms;
+}
+.gs-table__row:nth-child(2) {
+    animation-delay: 60ms;
+}
+.gs-table__row:nth-child(3) {
+    animation-delay: 120ms;
+}
+.gs-table__row:nth-child(4) {
+    animation-delay: 180ms;
+}
+.gs-table__row:nth-child(5) {
+    animation-delay: 240ms;
+}
+.gs-table__row:nth-child(6) {
+    animation-delay: 300ms;
+}
+.gs-table__row:nth-child(7) {
+    animation-delay: 360ms;
+}
+.gs-table__row:nth-child(8) {
+    animation-delay: 420ms;
+}
+.gs-table__row:nth-child(n + 9) {
+    animation-delay: 420ms;
+}
+
+/* Mobile: skip the row stagger entirely — perf-friendly + touch lists
+   already feel snappy without entrance choreography. */
+@media (max-width: 767.98px) {
+    .gs-table__row {
+        animation: none;
+    }
+}
+
+/* Card animations */
+.gs-dashboard-card {
+    animation: gs-card-pop 0.25s ease-out;
+}
+
+/* Mobile card stagger */
+.gs-mobile-card {
+    animation: gs-fade-in 0.2s ease-out backwards;
+}
+.gs-mobile-card:nth-child(1) {
+    animation-delay: 0ms;
+}
+.gs-mobile-card:nth-child(2) {
+    animation-delay: 50ms;
+}
+.gs-mobile-card:nth-child(3) {
+    animation-delay: 100ms;
+}
+.gs-mobile-card:nth-child(n + 4) {
+    animation-delay: 150ms;
+}
+
+/* Alert animations */
+.gs-alert {
+    animation: gs-slide-up 0.3s ease-out;
+}
+
+/* Error shake animation class */
+.gs-input--error,
+.gs-animate-shake {
+    animation: gs-shake 0.3s ease-out;
+}
+
+/* Button hover lift + press feedback (Wave 1 micro-polish)
+   - Hover/exit transitions use the canonical fast duration + ease-out.
+   - :active fires on mouse-down or touch — drop scale to 0.97 for crisp
+     tactile feedback (100ms = below conscious-perception threshold).
+   - Transform-only @ 60fps, no layout thrash. */
+.gs-btn {
+    transition:
+        transform var(--gs-duration-fast) var(--gs-ease-out),
+        box-shadow var(--gs-duration-fast) var(--gs-ease-out),
+        background-color var(--gs-duration-fast) var(--gs-ease-out),
+        border-color var(--gs-duration-fast) var(--gs-ease-out),
+        color var(--gs-duration-fast) var(--gs-ease-out),
+        filter var(--gs-duration-fast) var(--gs-ease-out);
+}
+
+.gs-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+}
+
+.gs-btn:active:not(:disabled) {
+    /* Crisp press feedback — sub-100ms perceived response. */
+    transform: scale(0.97);
+    transition:
+        transform var(--gs-duration-instant) var(--gs-ease-out),
+        background-color var(--gs-duration-instant) var(--gs-ease-out);
+}
+
+/* Primary buttons: spring overshoot on hover lift for a more confident
+   feel on the dominant CTA. Fallback to ease-out on non-primary. */
+.gs-btn-primary:hover:not(:disabled),
+.gs-btn--primary:hover:not(:disabled),
+.gs-btn-danger:hover:not(:disabled),
+.gs-btn--danger:hover:not(:disabled),
+.gs-btn-success:hover:not(:disabled),
+.gs-btn--success:hover:not(:disabled) {
+    transition:
+        transform var(--gs-duration-fast) var(--gs-ease-spring),
+        box-shadow var(--gs-duration-fast) var(--gs-ease-out),
+        background-color var(--gs-duration-fast) var(--gs-ease-out);
+}
+
+/* =====================================================
+   CANONICAL FOCUS RING (Wave 1 micro-polish)
+   Single source of truth for keyboard-focus affordance.
+   - Applies via :focus-visible so mouse clicks don't paint a ring.
+   - Per-component scoped overrides in *.razor.css already match this
+     pattern; they remain because Blazor scoped CSS specificity wins.
+   ===================================================== */
+:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+    border-radius: var(--gs-radius-sm);
+}
+
+/* Accessibility: Respect reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
+}
+
+/* =====================================================
+   19. UTILITY CLASSES
+   ===================================================== */
+
+.gs-text-center {
+    text-align: center;
+}
+.gs-text-right {
+    text-align: right;
+}
+.gs-text-left {
+    text-align: left;
+}
+
+.gs-font-bold {
+    font-weight: 700;
+}
+.gs-font-black {
+    font-weight: 900;
+}
+.gs-font-normal {
+    font-weight: 400;
+}
+
+.gs-uppercase {
+    text-transform: uppercase;
+}
+.gs-capitalize {
+    text-transform: capitalize;
+}
+
+.gs-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0; /* allow flex/grid children to actually shrink */
+}
+
+/* Multi-line clamps — wrap text to N lines, ellipsis on overflow.
+   Apply to long emails, product names, descriptions in card bodies. */
+.gs-truncate-2,
+.gs-truncate-3 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    word-break: break-word;
+}
+.gs-truncate-2 {
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+.gs-truncate-3 {
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+}
+
+.gs-rounded {
+    border-radius: var(--gs-radius-md);
+}
+.gs-rounded-lg {
+    border-radius: var(--gs-radius-lg);
+}
+.gs-rounded-full {
+    border-radius: var(--gs-radius-full);
+}
+
+.gs-border {
+    border: 1px solid var(--gs-border);
+}
+.gs-border-t {
+    border-top: 1px solid var(--gs-border);
+}
+.gs-border-b {
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.gs-shadow {
+    box-shadow: var(--gs-shadow);
+}
+.gs-shadow-md {
+    box-shadow: var(--gs-shadow-md);
+}
+.gs-shadow-lg {
+    box-shadow: var(--gs-shadow-lg);
+}
+
+.gs-bg-surface {
+    background-color: var(--gs-surface);
+}
+.gs-bg-muted {
+    background-color: var(--gs-bg);
+}
+.gs-bg-dark {
+    background-color: var(--gs-dark);
+}
+.gs-bg-primary {
+    background-color: var(--gs-primary);
+}
+
+.gs-cursor-pointer {
+    cursor: pointer;
+}
+.gs-select-none {
+    user-select: none;
+}
+
+.gs-overflow-hidden {
+    overflow: hidden;
+}
+.gs-overflow-auto {
+    overflow: auto;
+}
+
+.gs-relative {
+    position: relative;
+}
+.gs-absolute {
+    position: absolute;
+}
+.gs-fixed {
+    position: fixed;
+}
+.gs-sticky {
+    position: sticky;
+}
+
+.gs-w-full {
+    width: 100%;
+}
+.gs-h-full {
+    height: 100%;
+}
+.gs-min-h-screen {
+    min-height: 100vh; /* fallback */
+    min-height: 100dvh; /* dynamic viewport — iOS Safari address-bar safe */
+}
+
+/* =====================================================
+   20. (removed) Loading spinner block — replaced by <SkeletonLoader />
+        See claudedocs/ui-rewrite-verify-2026-05-11/06-visual-parity.md §I6.
+   ===================================================== */
+
+/* =====================================================
+   21. RESPONSIVE VISIBILITY UTILITIES
+   ===================================================== */
+
+.gs-hide-mobile {
+    display: block;
+}
+.gs-show-mobile {
+    display: none;
+}
+
+@media (max-width: 767px) {
+    .gs-hide-mobile {
+        display: none;
+    }
+    .gs-show-mobile {
+        display: block;
+    }
+}
+
+/* =====================================================
+   22. STATS GRID & QUICK ACCESS CARDS
+   ===================================================== */
+
+.gs-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1.5rem;
+}
+
+.gs-quick-access {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 1rem;
+}
+
+.gs-quick-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1.5rem 1rem;
+    background: var(--bg-row);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    cursor: pointer;
+    transition: all 0.2s ease;
+    text-align: center;
+}
+
+.gs-quick-card:hover {
+    border-color: var(--gs-primary);
+    transform: translateY(-2px);
+    box-shadow: var(--gs-shadow-md);
+}
+
+.gs-quick-card__icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    background: var(--bg-card);
+    color: var(--gs-text);
+    border-radius: var(--gs-radius-md);
+    margin-bottom: 1rem;
+}
+
+.gs-quick-card__title {
+    font-weight: 600;
+    font-size: 0.9375rem;
+    color: var(--gs-text);
+    margin-bottom: 0.25rem;
+}
+
+.gs-quick-card__desc {
+    font-size: 0.8125rem;
+    color: var(--gs-text-muted);
+}
+
+@media (max-width: 1023px) {
+    .gs-stats-grid,
+    .gs-quick-access {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 639px) {
+    .gs-stats-grid,
+    .gs-quick-access {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* =====================================================
+   23. ADDITIONAL CSS VARIABLES
+   ===================================================== */
+
+:root {
+    --gs-radius: 8px;
+}
+
+/* =====================================================
+   24. BUTTON BEM EXTRAS
+   The variant blocks (--primary, --secondary, --outline, --ghost,
+   --danger, --sm, --lg) used to live here as separate selectors.
+   They are now combined with their hyphen-named originals at the
+   top of the buttons section, eliminating ~150 lines of duplication.
+   This block keeps only BEM members that have no hyphen counterpart.
+   ===================================================== */
+
+.gs-btn--full {
+    width: 100%;
+}
+
+.gs-btn--loading {
+    position: relative;
+    pointer-events: none;
+    opacity: 0.7;
+}
+
+.gs-btn__spinner {
+    width: 16px;
+    height: 16px;
+    border: 2px solid currentColor;
+    border-top-color: transparent;
+    border-radius: var(--gs-radius-full);
+    animation: gs-spin 0.8s linear infinite;
+}
+
+.gs-btn__icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+}
+
+.gs-btn__icon--left {
+    margin-right: var(--gs-space-1);
+}
+
+.gs-btn__icon--right {
+    margin-left: var(--gs-space-1);
+}
+
+.gs-btn__text {
+    display: inline-block;
+}
+
+/* =====================================================
+   25. BADGE BEM SIZE & ELEMENT EXTRAS
+   Variant aliases (--primary, --success, etc.) merged into the
+   main badges block at the top. Only sizes/element classes remain.
+   ===================================================== */
+
+.gs-badge--sm {
+    padding: 2px var(--gs-space-1);
+    font-size: 8px;
+}
+
+.gs-badge--md {
+    padding: var(--gs-space-1) var(--gs-space-2);
+    font-size: 9px;
+}
+
+.gs-badge--lg {
+    padding: var(--gs-space-2) var(--gs-space-3);
+    font-size: var(--gs-text-xs);
+}
+
+.gs-badge__icon {
+    display: inline-flex;
+    align-items: center;
+    margin-right: var(--gs-space-1);
+}
+
+/* =====================================================
+   26. (deprecated section) ALERT BEM ALIASES
+   All alert BEM variants (--success/--warning/--danger/--info) and
+   element classes (__icon/__content/__close) are now combined
+   selectors in the main alerts block. Nothing remains here.
+   ===================================================== */
+
+/* =====================================================
+   27. (deprecated section) STAT CARD BEM ALIASES
+   --primary/--red/--dark/--success/--warning are now combined
+   selectors in the main stat-card block. Nothing remains here.
+   ===================================================== */
+
+/* =====================================================
+   28. TAB DISABLED STATE
+   .gs-tab--active is combined with .gs-tab-active in the main tabs block.
+   Only the disabled selector survives here.
+   ===================================================== */
+
+.gs-tab:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+}
+
+.gs-tab-spinner {
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--gs-border);
+    border-top-color: var(--gs-primary);
+    border-radius: 50%;
+    animation: gs-spin 0.8s linear infinite;
+}
+
+/* =====================================================
+   29. PAGE LAYOUT CLASSES
+   ===================================================== */
+
+.gs-page {
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+.gs-page-header {
+    margin-bottom: 2rem;
+}
+
+/* =====================================================
+   30. ADDITIONAL UTILITY CLASSES
+   ===================================================== */
+
+.gs-align-center {
+    align-items: center;
+}
+
+.gs-text-bold {
+    font-weight: 600;
+}
+
+.gs-d-block {
+    display: block;
+}
+
+/* =====================================================
+   31. TABLE BEM CLASSES
+   ===================================================== */
+
+.gs-table__head {
+    background-color: var(--bg-row);
+}
+
+.gs-table__body {
+    background-color: var(--gs-surface);
+}
+
+.gs-table__row {
+    transition: background-color var(--gs-transition-fast);
+}
+
+.gs-table__row:hover {
+    background-color: var(--bg-row);
+}
+
+.gs-table__row--clickable {
+    cursor: pointer;
+}
+
+.gs-table__row--clickable:hover {
+    background-color: var(--gs-primary-light);
+}
+
+.gs-table-container--responsive {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767px) {
+    .gs-table-container--responsive {
+        margin: 0 calc(-1 * var(--gs-space-4));
+        padding: 0 var(--gs-space-4);
+    }
+}
+
+/* =====================================================
+   32. FORM LAYOUT CLASSES
+   ===================================================== */
+
+.gs-form-grid {
+    display: grid;
+    gap: var(--gs-space-4);
+}
+
+@media (min-width: 768px) {
+    .gs-form-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.gs-form-actions {
+    display: flex;
+    gap: var(--gs-space-3);
+    margin-top: var(--gs-space-6);
+    padding-top: var(--gs-space-6);
+    border-top: 1px solid var(--gs-border);
+}
+
+.gs-validation-summary {
+    background-color: var(--gs-danger-bg);
+    border: 1px solid var(--gs-danger-border);
+    border-left: 4px solid var(--gs-danger);
+    border-radius: var(--gs-radius-md);
+    padding: var(--gs-space-4);
+    margin-bottom: var(--gs-space-4);
+    color: var(--gs-danger);
+}
+
+.gs-validation-summary ul {
+    margin: 0;
+    padding-left: var(--gs-space-4);
+}
+
+.gs-validation-message {
+    display: block;
+    font-size: var(--gs-text-sm);
+    color: var(--gs-danger);
+    margin-top: var(--gs-space-1);
+}
+
+.gs-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    padding: var(--gs-space-2) var(--gs-space-3);
+    font-size: var(--gs-text-sm);
+    font-weight: 600;
+    color: var(--gs-text-muted);
+    background: none;
+    border: none;
+    cursor: pointer;
+    transition: color var(--gs-transition-fast);
+}
+
+.gs-back-btn:hover {
+    color: var(--gs-text);
+}
+
+.gs-input-icon {
+    position: relative;
+}
+
+.gs-input-icon .gs-input {
+    padding-left: var(--gs-space-10);
+}
+
+.gs-input-icon svg,
+.gs-input-icon i {
+    position: absolute;
+    left: var(--gs-space-3);
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--gs-text-light);
+    pointer-events: none;
+}
+
+.gs-checkbox {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--gs-primary);
+    cursor: pointer;
+}
+
+.gs-checkbox-wrapper {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.gs-checkbox-label {
+    font-size: var(--gs-text-base);
+    color: var(--gs-text);
+    cursor: pointer;
+    user-select: none;
+}
+
+.gs-textarea {
+    width: 100%;
+    min-height: 120px;
+    padding: var(--gs-space-3) var(--gs-space-4);
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-base);
+    font-weight: 500;
+    color: var(--gs-text);
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    resize: vertical;
+    transition: all var(--gs-transition-fast);
+    outline: none;
+}
+
+.gs-textarea:focus {
+    border-color: var(--gs-primary);
+    box-shadow: 0 0 0 3px rgba(255, 214, 0, 0.1);
+}
+
+/* =====================================================
+   33. MOBILE LIST CLASSES
+   ===================================================== */
+
+.gs-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+@media (min-width: 768px) {
+    .gs-mobile-list {
+        display: none;
+    }
+}
+
+/* =====================================================
+   34. FILTER CLASSES
+   ===================================================== */
+
+.gs-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gs-space-3);
+    margin-bottom: var(--gs-space-4);
+    padding: var(--gs-space-4);
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-lg);
+}
+
+.gs-filter-action {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--gs-space-2);
+}
+
+/* =====================================================
+   35. PAGINATION CLASSES
+   ===================================================== */
+
+.gs-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--gs-space-4);
+    padding: var(--gs-space-4);
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    margin-top: var(--gs-space-4);
+}
+
+.gs-pagination__controls {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.gs-pagination__info {
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text-muted);
+}
+
+/* =====================================================
+   36. SEARCH BAR CLASSES
+   ===================================================== */
+
+.gs-search-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.gs-search-input {
+    width: 100%;
+    padding: var(--gs-space-3) var(--gs-space-4);
+    padding-left: var(--gs-space-10);
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-base);
+    color: var(--gs-text);
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    transition: all var(--gs-transition-fast);
+    outline: none;
+}
+
+.gs-search-input:focus {
+    border-color: var(--gs-primary);
+    box-shadow: 0 0 0 3px rgba(255, 214, 0, 0.1);
+}
+
+.gs-search-bar svg,
+.gs-search-bar i {
+    position: absolute;
+    left: var(--gs-space-3);
+    color: var(--gs-text-light);
+    pointer-events: none;
+}
+
+/* Search Bar - BEM Children */
+.gs-search-bar__wrapper {
+    position: relative;
+    flex: 1;
+    max-width: 400px;
+}
+
+.gs-search-bar__icon {
+    position: absolute;
+    left: 12px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--gs-text-muted);
+    pointer-events: none;
+}
+
+.gs-search-bar__input {
+    width: 100%;
+    padding: 10px 40px 10px 40px;
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    color: var(--gs-text);
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.15s ease;
+}
+
+.gs-search-bar__input:focus {
+    border-color: var(--gs-primary);
+}
+
+.gs-search-bar__input::placeholder {
+    color: var(--gs-text-muted);
+}
+
+.gs-search-bar__clear {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    color: var(--gs-text-muted);
+    cursor: pointer;
+    padding: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.gs-search-bar__clear:hover {
+    color: var(--gs-text);
+}
+
+.gs-search-bar__count {
+    font-size: 13px;
+    white-space: nowrap;
+}
+
+/* =====================================================
+   37. MOBILE RESPONSIVE ENHANCEMENTS
+   ===================================================== */
+
+/* Mobile Font Size Improvements - Minimum 12px for readability */
+@media (max-width: 767px) {
+    :root {
+        --gs-text-xs: 0.75rem; /* 12px - was 10px */
+        --gs-text-sm: 0.875rem; /* 14px - was 12px */
+        --gs-text-base: 1rem; /* 16px - was 14px */
+    }
+
+    body {
+        font-size: var(--gs-text-base);
+    }
+
+    .gs-label {
+        font-size: var(--gs-text-sm);
+    }
+
+    .gs-table th {
+        font-size: var(--gs-text-sm);
+    }
+
+    /* Touch Target Improvements - 44px minimum (WCAG 2.5.5).
+       Selector covers BOTH naming conventions (.gs-btn-sm legacy and
+       .gs-btn--sm BEM) — most pages now use the BEM form. */
+    .gs-btn-sm,
+    .gs-btn--sm {
+        min-height: 44px;
+        padding: var(--gs-space-2) var(--gs-space-4);
+    }
+
+    .gs-icon-btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    /* Pagination touch targets */
+    .gs-pagination__btn {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* Checkbox Touch Target Wrapper */
+.gs-checkbox-wrapper {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    min-height: 44px;
+    padding: var(--gs-space-1) 0;
+    position: relative;
+    cursor: pointer;
+}
+
+.gs-checkbox-wrapper input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    accent-color: var(--gs-primary);
+    cursor: pointer;
+}
+
+/* Expand touch area for checkbox */
+.gs-checkbox-wrapper::before {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: -8px;
+    transform: translateY(-50%);
+    width: 44px;
+    height: 44px;
+    cursor: pointer;
+}
+
+/* Tablet Table Handling (768px - 1023px) */
+@media (min-width: 768px) and (max-width: 1023px) {
+    .gs-table-container {
+        font-size: var(--gs-text-sm);
+    }
+
+    .gs-table th,
+    .gs-table td {
+        padding: var(--gs-space-2) var(--gs-space-3);
+    }
+
+    /* Hide less important columns on tablet */
+    .gs-table-hide-tablet {
+        display: none;
+    }
+
+    /* Reduce stats grid on tablet */
+    .gs-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* Search Bar Mobile Layout */
+@media (max-width: 480px) {
+    .gs-search-bar {
+        flex-direction: column;
+        gap: var(--gs-space-2);
+        align-items: stretch;
+    }
+
+    .gs-search-bar .gs-btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    .gs-search-bar .gs-search-input {
+        width: 100%;
+    }
+}
+
+/* Landscape Orientation Handling */
+@media (max-width: 767px) and (orientation: landscape) {
+    .gs-sidebar {
+        max-width: 60vw;
+    }
+
+    .gs-stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .gs-page-header {
+        flex-direction: row;
+        align-items: center;
+        gap: var(--gs-space-4);
+    }
+
+    .gs-mobile-card {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: var(--gs-space-2);
+    }
+}
+
+/* Tablet Landscape */
+@media (min-width: 768px) and (max-width: 1023px) and (orientation: landscape) {
+    .gs-sidebar {
+        width: 220px;
+    }
+}
+
+/* =====================================================
+   RESPONSIVE REFINEMENTS
+   ===================================================== */
+
+/* Better touch targets on mobile (44px minimum per WCAG) */
+@media (max-width: 767px) {
+    .gs-btn {
+        min-height: 44px;
+        padding: 0.75rem 1.25rem;
+    }
+
+    .gs-icon-btn,
+    .gs-btn-icon {
+        min-width: 44px;
+        min-height: 44px;
+    }
+
+    .gs-nav-link {
+        padding: 1rem;
+        min-height: var(--nav-item-height);
+    }
+
+    /* Better spacing for mobile cards */
+    .gs-mobile-card {
+        margin-bottom: 0.5rem;
+        border-radius: 8px;
+    }
+
+    .gs-mobile-card__header {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--gs-border);
+    }
+
+    .gs-mobile-card__body {
+        padding: 10px 14px;
+    }
+
+    .gs-mobile-card__row {
+        display: flex;
+        justify-content: space-between;
+        padding: 6px 0;
+        border-bottom: 1px solid var(--gs-border);
+    }
+
+    .gs-mobile-card__row:last-child {
+        border-bottom: none;
+    }
+
+    /* Full-width buttons on mobile for page headers */
+    .gs-page-header .gs-btn {
+        width: 100%;
+        justify-content: center;
+    }
+
+    /* Stack page header on mobile */
+    .gs-page-header {
+        flex-direction: column;
+        gap: 1rem;
+        align-items: stretch !important;
+    }
+
+    .gs-page-header > div:first-child {
+        text-align: center;
+    }
+}
+
+/* Tablet adjustments */
+@media (min-width: 768px) and (max-width: 1023px) {
+    .gs-sidebar {
+        width: 200px;
+    }
+
+    .gs-main-content {
+        margin-left: 200px;
+    }
+
+    .gs-filters {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+/* Table horizontal scroll indicator */
+.gs-table-container {
+    position: relative;
+}
+
+.gs-table-container::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    width: 30px;
+    background: linear-gradient(to right, transparent, var(--gs-surface));
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+}
+
+.gs-table-container--scrollable::after {
+    opacity: 1;
+}
+
+/* Sticky first column on mobile tables */
+@media (max-width: 767px) {
+    .gs-table--sticky-first th:first-child,
+    .gs-table--sticky-first td:first-child {
+        position: sticky;
+        left: 0;
+        background: var(--gs-surface);
+        z-index: 1;
+    }
+}
+
+/* =====================================================
+   38. SKELETON LOADER ANIMATIONS
+   Wave 1 polish: switched from short-stop pulse to a long
+   gradient sweep (1000px travel, 1.6s linear) for a more
+   elegant, less mechanical loading affordance. The sweep
+   reads as "data flowing in" rather than "thing pulsing".
+   Reduced-motion users get a soft opacity pulse instead.
+   ===================================================== */
+
+.gs-skeleton {
+    background: linear-gradient(
+        90deg,
+        var(--gs-surface) 0%,
+        var(--gs-border) 50%,
+        var(--gs-surface) 100%
+    );
+    background-size: 1000px 100%;
+    animation: gs-shimmer 1.6s infinite linear;
+    border-radius: var(--gs-radius-sm);
+}
+
+@keyframes gs-shimmer {
+    0% {
+        background-position: -1000px 0;
+    }
+    100% {
+        background-position: 1000px 0;
+    }
+}
+
+/* Legacy keyframe alias kept so any third-party rule referencing
+   gs-skeleton-pulse keeps working. Maps to the new shimmer. */
+@keyframes gs-skeleton-pulse {
+    0% {
+        background-position: -1000px 0;
+    }
+    100% {
+        background-position: 1000px 0;
+    }
+}
+
+/* Reduced-motion: drop the sweep, keep a gentle opacity pulse so the
+   skeleton still reads as "loading" without lateral motion. */
+@media (prefers-reduced-motion: reduce) {
+    .gs-skeleton,
+    .gs-skeleton--cell {
+        animation: gs-pulse 2s ease-in-out infinite !important;
+        background: var(--gs-surface) !important;
+    }
+}
+
+.gs-skeleton--text {
+    height: 1rem;
+    width: 100%;
+}
+
+.gs-skeleton--text-sm {
+    height: 0.75rem;
+    width: 60%;
+}
+
+.gs-skeleton--card {
+    height: 120px;
+    width: 100%;
+}
+
+.gs-skeleton--avatar {
+    height: var(--avatar-size);
+    width: var(--avatar-size);
+    border-radius: 50%;
+}
+
+.gs-skeleton--button {
+    height: 44px;
+    width: 100px;
+}
+
+.gs-skeleton--row {
+    display: flex;
+    gap: var(--gs-space-4);
+    padding: var(--gs-space-3) 0;
+}
+
+.gs-skeleton--cell {
+    flex: 1;
+    height: 1rem;
+    /* Shares the wave 1 shimmer with .gs-skeleton — see comment above. */
+    background: linear-gradient(
+        90deg,
+        var(--gs-surface) 0%,
+        var(--gs-border) 50%,
+        var(--gs-surface) 100%
+    );
+    background-size: 1000px 100%;
+    animation: gs-shimmer 1.6s infinite linear;
+    border-radius: var(--gs-radius-sm);
+}
+
+/* =====================================================
+   39. BREADCRUMB NAVIGATION
+   ===================================================== */
+
+.gs-breadcrumb {
+    display: flex;
+    align-items: center;
+    margin-bottom: var(--gs-space-4);
+}
+
+.gs-breadcrumb__list {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex-wrap: wrap;
+}
+
+.gs-breadcrumb__item {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.gs-breadcrumb__link {
+    color: var(--gs-text-muted);
+    text-decoration: none;
+    font-size: var(--gs-text-sm);
+    transition: color var(--gs-transition-fast);
+}
+
+.gs-breadcrumb__link:hover {
+    color: var(--gs-primary);
+}
+
+.gs-breadcrumb__separator {
+    color: var(--gs-text-light);
+    font-size: var(--gs-text-xs);
+}
+
+.gs-breadcrumb__current {
+    color: var(--gs-text);
+    font-size: var(--gs-text-sm);
+    font-weight: 500;
+}
+
+/* =====================================================
+   40. SIDEBAR LAYOUT (Pencil Design Tokens)
+   ===================================================== */
+
+.gs-sidebar {
+    width: var(--sidebar-width);
+    background-color: var(--bg-card);
+    border-right: 1px solid var(--border-dark);
+    height: 100vh; /* fallback */
+    height: 100dvh; /* dynamic viewport — iOS Safari */
+    position: fixed;
+    left: 0;
+    top: 0;
+    overflow-y: auto;
+}
+
+/* Mobile/tablet drawer — unscoped so hamburger + slide-in always apply
+   even if scoped MainLayout.css isolation is stale. */
+@media (max-width: 1023.98px) {
+    #sidebar.gs-sidebar,
+    #sidebar.gs-sidebar.gs-sidebar--collapsed {
+        width: min(320px, 85vw) !important;
+        max-width: 85vw !important;
+        min-width: 0 !important;
+        /* UI-01: çekmece arka plan katmanının (1040) üstünde; aksi halde dokunuşlar katmana gidip menüyü kapatıyordu. */
+        z-index: calc(var(--gs-z-modal-backdrop, 1040) + 1);
+        transform: translateX(-100%);
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    #sidebar.gs-sidebar.gs-sidebar--open {
+        transform: translateX(0);
+    }
+
+    .gs-menu-toggle.gs-menu-toggle--mobile {
+        display: flex !important;
+        visibility: visible !important;
+        opacity: 1 !important;
+        width: 44px;
+        height: 44px;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .gs-topbar__collapse-btn {
+        display: none !important;
+    }
+
+    .gs-sidebar-backdrop {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background-color: rgba(0, 0, 0, 0.6);
+        z-index: var(--gs-z-modal-backdrop, 1040);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.3s ease;
+    }
+
+    .gs-sidebar-backdrop--visible {
+        opacity: 1;
+        pointer-events: auto;
+    }
+}
+
+/* NavLink renders the <a> in a child component — scoped NavMenu.css
+   (.sidebar-nav-item[b-*]) does not match. Live path for the airy original rail. */
+#sidebar a.sidebar-nav-item {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--gs-font-heading);
+    font-size: var(--gs-text-sm);
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    line-height: 1.5;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: var(--gs-primary);
+    min-height: 48px;
+    height: auto;
+    padding: 12px;
+    border-radius: var(--gs-radius-sm);
+    position: relative;
+    background: transparent;
+}
+
+#sidebar a.sidebar-nav-item svg {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    color: currentColor;
+    opacity: 0.95;
+}
+
+#sidebar a.sidebar-nav-item::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 14px;
+    bottom: 14px;
+    width: 3px;
+    background: var(--gs-primary);
+    border-radius: 0 2px 2px 0;
+    transform: scaleY(0);
+    transform-origin: center;
+    opacity: 0;
+    pointer-events: none;
+}
+
+#sidebar-nav.nav-main {
+    gap: 8px;
+    padding: 20px 12px 24px;
+}
+
+#sidebar-nav .nav-section {
+    margin-top: 22px;
+}
+
+#sidebar-nav .nav-section-title {
+    margin: 0 8px 12px;
+    padding: 16px 8px 8px 0;
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-xs);
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    line-height: 1.4;
+    text-transform: uppercase;
+    color: var(--gs-text-muted);
+    opacity: 0.88;
+    border-top: 1px solid var(--gs-primary);
+}
+
+#sidebar-nav .nav-section .nav-divider {
+    display: none;
+}
+
+#sidebar-nav > .nav-divider {
+    height: 1px;
+    background-color: color-mix(in srgb, var(--gs-text-muted) 34%, transparent);
+    background-image: none;
+    margin: 16px 12px;
+    flex-shrink: 0;
+    opacity: 1;
+}
+
+#sidebar-nav .sidebar-nav-dot {
+    width: 4px;
+    height: 4px;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--gs-text-muted) 55%, transparent);
+    flex-shrink: 0;
+}
+
+#sidebar-nav .sidebar-nav-text {
+    letter-spacing: 0.08em;
+    line-height: 1.5;
+}
+
+#sidebar a.sidebar-nav-item.sidebar-nav-item--active {
+    font-weight: 600;
+    color: var(--gs-primary);
+    background: color-mix(in srgb, var(--gs-primary) 22%, transparent);
+}
+
+#sidebar a.sidebar-nav-item.sidebar-nav-item--active::before {
+    transform: scaleY(1);
+    opacity: 1;
+}
+
+#sidebar a.sidebar-nav-item.sidebar-nav-item--active .sidebar-nav-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--gs-primary);
+}
+
+#sidebar a.sidebar-nav-item.sidebar-nav-item--active svg {
+    color: var(--gs-primary);
+    opacity: 1;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    #sidebar a.sidebar-nav-item:hover {
+        color: var(--gs-primary);
+        background: color-mix(in srgb, var(--gs-primary) 12%, transparent);
+    }
+
+    #sidebar a.sidebar-nav-item:hover:not(.sidebar-nav-item--active)::before {
+        transform: scaleY(1);
+        opacity: 0.35;
+    }
+}
+
+[data-theme="light"] #sidebar a.sidebar-nav-item {
+    color: color-mix(in srgb, var(--gs-warning) 78%, var(--gs-text) 22%);
+}
+
+[data-theme="light"] #sidebar a.sidebar-nav-item.sidebar-nav-item--active {
+    color: var(--gs-warning);
+    background: var(--gs-warning-bg);
+}
+
+[data-theme="light"] #sidebar a.sidebar-nav-item::before {
+    background: var(--gs-warning);
+}
+
+[data-theme="light"] #sidebar a.sidebar-nav-item.sidebar-nav-item--active svg {
+    color: var(--gs-warning);
+}
+
+[data-theme="light"] #sidebar-nav .nav-section-title {
+    border-top-color: var(--gs-warning);
+}
+
+.gs-sidebar-header {
+    height: var(--logo-header-height);
+    display: flex;
+    align-items: center;
+    padding: 0 var(--gs-space-4);
+    border-bottom: 1px solid var(--border-dark);
+}
+
+.gs-sidebar-logo {
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    background-color: var(--bg-logo);
+    border-radius: var(--gs-radius-md);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.gs-nav-item {
+    height: var(--nav-item-height);
+    display: flex;
+    align-items: center;
+    padding: 0 var(--gs-space-4);
+    color: var(--text-light);
+    transition: all var(--gs-transition-fast);
+}
+
+.gs-nav-item:hover {
+    background-color: var(--bg-row);
+}
+
+.gs-nav-item--active {
+    background-color: var(--bg-row);
+    border-left: 3px solid var(--yellow-primary);
+}
+
+.gs-main-content {
+    margin-left: var(--sidebar-width);
+    background-color: var(--bg-page);
+    min-height: 100vh; /* fallback */
+    min-height: 100dvh; /* dynamic viewport — iOS Safari */
+}
+
+.gs-avatar {
+    width: var(--avatar-size);
+    height: var(--avatar-size);
+    border-radius: var(--gs-radius-full);
+    object-fit: cover;
+}
+
+/* =====================================================
+   LIGHT THEME - Focus & Interactive Overrides
+   ===================================================== */
+
+[data-theme="light"] .gs-input:focus,
+[data-theme="light"] .gs-select:focus,
+[data-theme="light"] .gs-textarea:focus {
+    border-color: #1a3263;
+    box-shadow: 0 0 0 3px rgba(26, 50, 99, 0.1);
+}
+
+[data-theme="light"] .gs-btn-primary,
+[data-theme="light"] .gs-btn--primary {
+    background-color: #1a3263;
+    color: #ffffff;
+}
+
+[data-theme="light"] .gs-btn-primary:hover:not(:disabled),
+[data-theme="light"] .gs-btn--primary:hover:not(:disabled) {
+    background-color: #132647;
+    box-shadow: 0 10px 15px rgba(26, 50, 99, 0.15);
+}
+
+[data-theme="light"] .gs-btn-secondary,
+[data-theme="light"] .gs-btn--secondary {
+    background-color: #ffffff;
+    color: #2e4a6e;
+    border-color: #ddd6cc;
+}
+
+[data-theme="light"] .gs-btn-secondary:hover:not(:disabled),
+[data-theme="light"] .gs-btn--secondary:hover:not(:disabled) {
+    background-color: #faf8f5;
+    border-color: #d4ccc2;
+}
+
+[data-theme="light"] .gs-btn-outline,
+[data-theme="light"] .gs-btn--outline {
+    border-color: #ddd6cc;
+    color: #2e4a6e;
+}
+
+[data-theme="light"] .gs-btn-outline:hover:not(:disabled),
+[data-theme="light"] .gs-btn--outline:hover:not(:disabled) {
+    border-color: #1a3263;
+    color: #1a3263;
+    background-color: rgba(26, 50, 99, 0.06);
+}
+
+[data-theme="light"] .gs-btn-ghost,
+[data-theme="light"] .gs-btn--ghost {
+    color: #547792;
+}
+
+[data-theme="light"] .gs-btn-ghost:hover:not(:disabled),
+[data-theme="light"] .gs-btn--ghost:hover:not(:disabled) {
+    background-color: #f0ece6;
+    color: #1a3263;
+}
+
+[data-theme="light"] .gs-btn:focus,
+[data-theme="light"] .gs-btn:focus-visible {
+    outline-color: #1a3263;
+}
+
+[data-theme="light"] .gs-tab-active,
+[data-theme="light"] .gs-tab--active {
+    color: #1a3263;
+    border-bottom-color: #1a3263;
+}
+
+[data-theme="light"] .gs-table__row--clickable:hover {
+    background-color: rgba(26, 50, 99, 0.04);
+}
+
+[data-theme="light"] .gs-quick-card:hover {
+    border-color: #1a3263;
+    box-shadow: 0 4px 6px rgba(26, 50, 99, 0.08);
+}
+
+[data-theme="light"] .gs-quick-card__icon {
+    background: rgba(250, 185, 91, 0.15);
+    color: #1a3263;
+}
+
+[data-theme="light"] .gs-spinner {
+    border-color: #ddd6cc;
+    border-top-color: #1a3263;
+}
+
+[data-theme="light"] .gs-theme-toggle {
+    background: #faf8f5;
+    border-color: #ddd6cc;
+    color: #547792;
+}
+
+[data-theme="light"] .gs-theme-toggle:hover {
+    border-color: #1a3263;
+    color: #1a3263;
+    background: #edf1f7;
+}
+
+[data-theme="light"] .gs-alert {
+    border-left-color: #fab95b;
+    background-color: rgba(250, 185, 91, 0.08);
+    color: #1a3263;
+}
+
+[data-theme="light"] .gs-filters {
+    background-color: #ffffff;
+    border-color: #ddd6cc;
+}
+
+[data-theme="light"] .gs-pagination {
+    background-color: #ffffff;
+    border-color: #ddd6cc;
+}
+
+[data-theme="light"] .gs-search-input:focus {
+    border-color: #1a3263;
+    box-shadow: 0 0 0 3px rgba(26, 50, 99, 0.1);
+}
+
+[data-theme="light"] .gs-skeleton {
+    background: linear-gradient(90deg, #f5f2ee 25%, #e8e2db 50%, #f5f2ee 75%);
+    background-size: 200% 100%;
+}
+
+[data-theme="light"] .gs-skeleton--cell {
+    background: linear-gradient(90deg, #f5f2ee 25%, #e8e2db 50%, #f5f2ee 75%);
+    background-size: 200% 100%;
+}
+
+[data-theme="light"] a {
+    color: #1a3263;
+}
+
+[data-theme="light"] a:hover {
+    color: #132647;
+}
+
+/* =====================================================
+   MOBILE OPTIMIZATIONS
+   ===================================================== */
+
+@media (max-width: 768px) {
+    .gs-page {
+        max-width: 100%;
+        padding: 0;
+    }
+
+    .gs-page-header {
+        margin-bottom: 1rem;
+    }
+
+    .gs-header-xl {
+        font-size: 22px !important;
+        letter-spacing: 0.5px;
+    }
+
+    .gs-tabs {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        flex-wrap: nowrap;
+        gap: 0;
+        margin: 0 -4px;
+        padding: 0 4px;
+    }
+
+    .gs-tabs::-webkit-scrollbar {
+        display: none;
+    }
+
+    .gs-tab {
+        white-space: nowrap;
+        flex-shrink: 0;
+        padding: 10px 12px;
+        font-size: 11px;
+        gap: 4px;
+    }
+
+    .gs-table-container--responsive {
+        margin: 0;
+        padding: 0;
+        border-radius: 0;
+    }
+
+    .gs-table-container--responsive table {
+        min-width: 600px;
+    }
+
+    .gs-search-bar {
+        flex-direction: column;
+        gap: 8px;
+    }
+
+    .gs-search-bar__wrapper {
+        width: 100%;
+    }
+
+    .gs-search-bar__input {
+        width: 100%;
+        font-size: 14px;
+    }
+
+    .gs-mb-4 {
+        margin-bottom: 0.75rem !important;
+    }
+
+    .gs-form-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .gs-header-xl {
+        font-size: 20px !important;
+    }
+    .gs-page-header {
+        margin-bottom: 0.75rem;
+    }
+    .gs-tab {
+        padding: 8px 10px;
+        font-size: 10px;
+    }
+}
+
+/* =====================================================
+   MOBILE UTILITIES & CARD SYSTEM
+   ===================================================== */
+
+.gs-flex {
+    display: flex;
+}
+.gs-justify-between {
+    justify-content: space-between;
+}
+.gs-align-center {
+    align-items: center;
+}
+.gs-gap-2 {
+    gap: 8px;
+}
+.gs-gap-3 {
+    gap: 12px;
+}
+.gs-text-bold {
+    font-weight: 700;
+}
+.gs-mono {
+    font-family: "IBM Plex Mono", monospace;
+}
+.gs-label {
+    font-size: 11px;
+    color: var(--gs-text-muted);
+    letter-spacing: 0.5px;
+}
+
+.gs-hide-mobile {
+    display: block;
+}
+.gs-show-mobile {
+    display: none !important;
+}
+
+@media (max-width: 767px) {
+    .gs-hide-mobile {
+        display: none !important;
+    }
+    .gs-show-mobile {
+        display: block !important;
+    }
+}
+
+.gs-mobile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+}
+
+.gs-mobile-card {
+    background: var(--gs-surface);
+    border: 2px solid var(--gs-border);
+    overflow: hidden;
+    width: 100%;
+}
+
+.gs-mobile-card__header {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--gs-border);
+    background: var(--bg-row);
+}
+
+.gs-mobile-card__body {
+    padding: 8px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+}
+
+.gs-mobile-card__row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    font-size: 12px;
+    color: var(--gs-text);
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.gs-mobile-card__row:last-child {
+    border-bottom: none;
+}
+
+.gs-mobile-card__actions {
+    display: flex;
+    gap: 6px;
+    padding: 8px 12px;
+    border-top: 1px solid var(--gs-border);
+    background: var(--bg-row);
+}
+
+/* =====================================================
+   Searchable Select
+   ===================================================== */
+.gs-searchable-select {
+    position: relative;
+    width: 100%;
+}
+
+.gs-searchable-select__trigger {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: var(--gs-space-3) var(--gs-space-4);
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-base);
+    font-weight: 500;
+    color: var(--gs-text);
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    cursor: pointer;
+    transition: all var(--gs-transition-fast);
+    outline: none;
+    min-height: 42px;
+    gap: 0.5rem;
+}
+
+.gs-searchable-select__trigger:hover {
+    border-color: var(--gs-primary);
+}
+
+.gs-searchable-select__trigger:focus-visible {
+    border-color: var(--gs-primary);
+    box-shadow: 0 0 0 3px var(--gs-primary-light);
+}
+
+.gs-searchable-select__value {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.gs-searchable-select__placeholder {
+    flex: 1;
+    color: var(--gs-text-light);
+    font-weight: 400;
+}
+
+.gs-searchable-select__chevron {
+    flex-shrink: 0;
+    opacity: 0.5;
+    transition: transform 0.2s;
+}
+
+.gs-searchable-select__clear {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: none;
+    background: var(--gs-border);
+    border-radius: 50%;
+    color: var(--gs-text-light);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s;
+}
+
+.gs-searchable-select__clear:hover {
+    background: var(--gs-danger);
+    color: #fff;
+}
+
+.gs-searchable-select__backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+}
+
+.gs-searchable-select__dropdown {
+    z-index: 10000;
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    animation: gs-searchable-fadein 0.15s ease;
+}
+
+.gs-searchable-select__dropdown--up {
+    animation: gs-searchable-fadein-up 0.15s ease;
+}
+
+.gs-searchable-select__dropdown--fixed {
+    position: fixed;
+    min-width: 320px;
+}
+
+@keyframes gs-searchable-fadein {
+    from {
+        opacity: 0;
+        transform: translateY(-4px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes gs-searchable-fadein-up {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.gs-searchable-select__search {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--gs-border);
+    background: rgba(255, 255, 255, 0.02);
+    flex-shrink: 0;
+}
+
+.gs-searchable-select__input {
+    flex: 1;
+    border: none;
+    outline: none;
+    background: transparent;
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text);
+    font-family: var(--gs-font-sans);
+    padding: 0.25rem 0;
+}
+
+.gs-searchable-select__input::placeholder {
+    color: var(--gs-text-light);
+}
+
+.gs-searchable-select__options {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 4px 0;
+    -webkit-overflow-scrolling: touch;
+}
+
+.gs-searchable-select__options::-webkit-scrollbar {
+    width: 6px;
+}
+
+.gs-searchable-select__options::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.15);
+    border-radius: 3px;
+}
+
+.gs-searchable-select__option {
+    padding: 8px 12px;
+    cursor: pointer;
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    transition: background 0.15s ease;
+    overflow: hidden;
+}
+
+.gs-searchable-select__option:hover,
+.gs-searchable-select__option--active {
+    background: rgba(255, 214, 0, 0.1);
+}
+
+.gs-searchable-select__option--selected {
+    background: rgba(255, 214, 0, 0.15);
+    color: var(--gs-primary);
+    font-weight: 600;
+}
+
+.gs-searchable-select__option--selected.gs-searchable-select__option--active {
+    background: rgba(255, 214, 0, 0.25);
+}
+
+.gs-searchable-select__option + .gs-searchable-select__option {
+    border-top: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.gs-searchable-select__empty {
+    padding: 1.25rem;
+    text-align: center;
+    color: var(--gs-text-light);
+    font-size: var(--gs-text-sm);
+}
+
+/* Product option structured layout */
+.gs-product-option {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px;
+    min-width: 0;
+    overflow: hidden;
+    width: 100%;
+}
+
+.gs-product-option__code {
+    flex-shrink: 0;
+    display: inline-block;
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: #000;
+    background: var(--gs-primary);
+    padding: 2px 7px;
+    border-radius: 3px;
+    letter-spacing: 0.03em;
+    white-space: nowrap;
+    line-height: 1.5;
+    text-transform: uppercase;
+}
+
+.gs-product-option__name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--gs-text);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+}
+
+.gs-product-option__price {
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--gs-primary);
+    white-space: nowrap;
+    margin-left: auto;
+    opacity: 0.85;
+}
+
+/* =====================================================
+   CONFIRM DIALOG
+   ===================================================== */
+.gs-confirm-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    background: rgba(0, 0, 0, 0.7);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: gs-confirm-fadein 0.15s ease;
+}
+
+@keyframes gs-confirm-fadein {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+.gs-confirm-dialog {
+    background: var(--bg-card, #0f0f0f);
+    border: 1px solid var(--gs-border);
+    border-radius: 16px;
+    padding: 2rem;
+    width: 90%;
+    max-width: 420px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+    animation: gs-confirm-scalein 0.2s ease;
+}
+
+@keyframes gs-confirm-scalein {
+    from {
+        transform: scale(0.9);
+        opacity: 0;
+    }
+    to {
+        transform: scale(1);
+        opacity: 1;
+    }
+}
+
+.gs-confirm-dialog__icon {
+    margin-bottom: 1rem;
+}
+
+.gs-confirm-dialog__title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--gs-text);
+    margin: 0 0 0.5rem;
+}
+
+.gs-confirm-dialog__message {
+    font-size: 0.9rem;
+    color: var(--gs-text-light);
+    margin: 0 0 1.25rem;
+    line-height: 1.5;
+}
+
+.gs-confirm-dialog__details {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--gs-border);
+    border-radius: 10px;
+    padding: 0.75rem 1rem;
+    margin-bottom: 1.5rem;
+    font-size: 0.85rem;
+    text-align: left;
+}
+
+.gs-confirm-dialog__actions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+}
+
+.gs-confirm-dialog__actions .gs-btn {
+    min-width: 120px;
+    padding: 0.6rem 1.25rem;
+}
+
+/* =====================================================
+   HOVER AFFORDANCE GUARD
+   On touch-only devices (no hover capability) the :hover state
+   that fires after tap stays "stuck" until the user taps elsewhere.
+   This block neutralises every hover-only visual change shipped above
+   for devices that report no hover capability — equivalent to wrapping
+   each :hover rule in @media (hover: hover), but applied as a single
+   reset to keep the original rule order untouched.
+   ===================================================== */
+
+@media (hover: none) {
+    /* Buttons — kill hover transform/shadow lift */
+    .gs-btn-primary:hover:not(:disabled),
+    .gs-btn--primary:hover:not(:disabled),
+    .gs-btn-secondary:hover:not(:disabled),
+    .gs-btn--secondary:hover:not(:disabled),
+    .gs-btn-outline:hover:not(:disabled),
+    .gs-btn--outline:hover:not(:disabled),
+    .gs-btn-ghost:hover:not(:disabled),
+    .gs-btn--ghost:hover:not(:disabled),
+    .gs-btn-danger:hover:not(:disabled),
+    .gs-btn--danger:hover:not(:disabled),
+    .gs-btn-success:hover:not(:disabled),
+    .gs-btn--success:hover:not(:disabled),
+    .gs-btn:hover:not(:disabled),
+    .btn:hover,
+    button[type="submit"]:hover {
+        transform: none;
+        box-shadow: none;
+    }
+
+    /* Cards & quick access — kill hover lift */
+    .gs-stat-card:hover,
+    .gs-quick-card:hover {
+        transform: none;
+        box-shadow: none;
+        border-color: var(--gs-border);
+    }
+
+    /* Table rows — clickable rows still get a tap-feedback class via .active or :focus,
+       but kill the persistent hover background. */
+    .gs-table tbody tr:hover,
+    .gs-table__row:hover,
+    .gs-table__row--clickable:hover,
+    tbody tr:hover {
+        background-color: transparent;
+    }
+
+    /* Theme toggle, tabs, breadcrumb, links, nav — kill hover color shift */
+    .gs-theme-toggle:hover,
+    .gs-tab:hover,
+    .gs-breadcrumb__link:hover,
+    .gs-nav-item:hover,
+    a:hover {
+        color: inherit;
+        background-color: transparent;
+        border-color: var(--gs-border);
+    }
+
+    /* Searchable select option — keep tap highlight as background, drop hover */
+    .gs-searchable-select__option:hover,
+    .gs-searchable-select__trigger:hover,
+    .gs-searchable-select__clear:hover {
+        background-color: inherit;
+        border-color: var(--gs-border);
+    }
+
+    /* Alert close, back button, search clear — kill subtle hover transitions */
+    .gs-alert-close:hover,
+    .gs-alert__close:hover,
+    .gs-back-btn:hover,
+    .gs-search-bar__clear:hover {
+        opacity: 0.7;
+    }
+}
+
+/* =====================================================
+   42. SETTINGS SHELL (Wave C consolidation)
+   Shared helpers used by every section component under
+   Components/Pages/Settings/*.razor. Kept global (not
+   ::deep / scoped) because the section components are
+   not Blazor scoped-CSS roots themselves and we want
+   one source of truth for the layout primitives.
+   ===================================================== */
+
+.settings-section-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-4);
+}
+
+.settings-stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-3);
+}
+
+.settings-grid {
+    display: grid;
+    gap: var(--gs-space-3);
+    grid-template-columns: 1fr;
+}
+
+@media (min-width: 768px) {
+    .settings-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+.settings-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gs-space-3);
+    padding: var(--gs-space-3);
+    background: var(--gs-bg);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+}
+
+.settings-row--wrap {
+    flex-wrap: wrap;
+}
+
+.settings-row__label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.settings-row__title {
+    font-weight: 600;
+    color: var(--gs-text);
+    font-size: var(--gs-text-sm);
+}
+
+.settings-row__desc {
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-xs);
+}
+
+.settings-row__control {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    flex-shrink: 0;
+}
+
+.settings-row__control--inline {
+    flex-wrap: wrap;
+}
+
+@media (max-width: 600px) {
+    .settings-row {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .settings-row__control {
+        width: 100%;
+    }
+    .settings-row__control--inline > * {
+        flex: 1;
+    }
+}
+
+.settings-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--gs-space-2);
+    margin-top: var(--gs-space-3);
+}
+
+@media (max-width: 600px) {
+    .settings-actions {
+        flex-direction: column-reverse;
+    }
+    .settings-actions > * {
+        width: 100%;
+    }
+}
+
+.settings-loading {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4rem 2rem;
+    gap: 1rem;
+}
+
+.settings-checkbox {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    cursor: pointer;
+    color: var(--gs-text);
+    font-size: var(--gs-text-sm);
+}
+
+.settings-checkbox input {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--gs-primary);
+}
+
+/* ----- Telegram howto ----- */
+.settings-howto-list {
+    margin: 0;
+    padding-left: 1.25rem;
+    color: var(--gs-text);
+    font-size: var(--gs-text-sm);
+    line-height: 1.7;
+}
+
+.settings-bot-info {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--gs-space-3);
+    align-items: flex-end;
+    margin-top: var(--gs-space-3);
+}
+
+.settings-bot-info > .gs-form-field {
+    flex: 1 1 240px;
+}
+
+/* ----- Menu editor (canonical, single instance) ----- */
+.settings-menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-2);
+    margin-top: var(--gs-space-3);
+}
+
+.settings-menu-row {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-3);
+    padding: var(--gs-space-3);
+    background: var(--gs-bg);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+    cursor: move;
+    transition:
+        border-color 0.15s ease,
+        box-shadow 0.15s ease;
+}
+
+.settings-menu-row:hover {
+    border-color: var(--gs-primary);
+}
+
+.settings-menu-row.dragging {
+    opacity: 0.4;
+    border-style: dashed;
+}
+
+.settings-menu-row__grip {
+    display: flex;
+    align-items: center;
+    color: var(--gs-text-muted);
+    cursor: grab;
+}
+
+.settings-menu-row__grip:active {
+    cursor: grabbing;
+}
+
+.settings-menu-row__content {
+    flex: 1;
+    min-width: 0;
+}
+
+.settings-menu-row__title {
+    font-weight: 500;
+    color: var(--gs-text);
+    font-size: var(--gs-text-sm);
+}
+
+.settings-menu-row__href {
+    font-family: "IBM Plex Mono", monospace;
+    color: var(--gs-text-muted);
+    font-size: var(--gs-text-xs);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* ----- Switch (used inside menu rows) ----- */
+.settings-switch {
+    position: relative;
+    display: inline-block;
+    width: 44px;
+    height: 24px;
+    flex-shrink: 0;
+}
+
+.settings-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+    position: absolute;
+}
+
+.settings-switch__slider {
+    position: absolute;
+    inset: 0;
+    cursor: pointer;
+    background-color: var(--gs-border);
+    transition: background-color 0.2s;
+    border-radius: 24px;
+}
+
+.settings-switch__slider::before {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    left: 3px;
+    bottom: 3px;
+    background-color: var(--gs-surface);
+    transition: transform 0.2s;
+    border-radius: 50%;
+}
+
+.settings-switch input:checked + .settings-switch__slider {
+    background-color: var(--gs-primary);
+}
+
+.settings-switch input:checked + .settings-switch__slider::before {
+    transform: translateX(20px);
+}
+
+.settings-switch input:focus-visible + .settings-switch__slider {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+/* ----- Modal (preview) ----- */
+.settings-modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 1050;
+    animation: settings-modal-fade-in 0.15s ease;
+}
+
+.settings-modal {
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    width: 95%;
+    max-width: 1200px;
+    max-height: 90vh;
+    display: flex;
+    flex-direction: column;
+}
+
+.settings-modal__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--gs-space-3) var(--gs-space-4);
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.settings-modal__title {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: var(--gs-text-xs);
+    font-weight: 700;
+    color: var(--gs-text-muted);
+    letter-spacing: 1px;
+}
+
+.settings-modal__close {
+    background: transparent;
+    border: none;
+    color: var(--gs-text-muted);
+    cursor: pointer;
+    padding: 4px;
+}
+
+.settings-modal__close:hover {
+    color: var(--gs-text);
+}
+
+.settings-modal__body {
+    flex: 1;
+    overflow: auto;
+}
+
+.settings-modal__footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: var(--gs-space-3) var(--gs-space-4);
+    border-top: 1px solid var(--gs-border);
+    background: var(--gs-bg);
+}
+
+.settings-modal__count {
+    font-family: "IBM Plex Mono", monospace;
+    font-size: var(--gs-text-xs);
+    color: var(--gs-text-muted);
+}
+
+.settings-modal__actions {
+    display: flex;
+    gap: var(--gs-space-2);
+}
+
+.settings-table-scroll {
+    overflow-x: auto;
+}
+
+.settings-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 900px;
+}
+
+.settings-table th {
+    padding: var(--gs-space-2) var(--gs-space-3);
+    font-family: "IBM Plex Mono", monospace;
+    font-size: var(--gs-text-xs);
+    font-weight: 700;
+    color: var(--gs-text-muted);
+    letter-spacing: 1px;
+    background: var(--gs-bg);
+    border-bottom: 1px solid var(--gs-border);
+    text-align: left;
+    white-space: nowrap;
+}
+
+.settings-th--center {
+    text-align: center;
+}
+
+.settings-table td {
+    padding: var(--gs-space-2) var(--gs-space-3);
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text);
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.settings-td--center {
+    text-align: center;
+}
+.settings-td--mono {
+    font-family: "IBM Plex Mono", monospace;
+}
+
+@media (max-width: 767.98px) {
+    .settings-modal {
+        width: 100%;
+        height: 100%;
+        max-height: 100%;
+        border-radius: 0;
+    }
+    .settings-modal__footer {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--gs-space-2);
+    }
+    .settings-modal__actions {
+        width: 100%;
+    }
+    .settings-modal__actions > * {
+        flex: 1;
+    }
+}
+
+@keyframes settings-modal-fade-in {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .settings-modal-overlay,
+    .settings-menu-row,
+    .settings-switch__slider,
+    .settings-switch__slider::before {
+        animation: none !important;
+        transition: none !important;
+    }
+}
+
+/* ==========================================================================
+   Branded illustrations (EmptyState / Error / NotFound visual hooks)
+   See Components/Shared/Illustrations/*.razor
+   ========================================================================== */
+
+.gs-illustration {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    color: var(--gs-text-muted);
+}
+
+/* Honor reduced motion globally for any illustration animation. */
+@media (prefers-reduced-motion: reduce) {
+    .gs-illustration animate,
+    .gs-illustration animateTransform {
+        display: none;
+    }
+
+    .gs-illustration--loading .gs-illu-loading-dots circle {
+        opacity: 1 !important;
+    }
+}
+
+/* =====================================================
+   MICRO-POLISH WAVE 7 — BRAND SIGNATURE TOUCHES
+   Pencil identity: industrial, geometric, restrained.
+   Reusable utilities + universal refinements only.
+   ===================================================== */
+
+/* ---- Background pattern utilities ----
+   Reference --gs-border so they auto-adapt to dark/light themes.
+   Use opacity on the host (or a wrapping layer) to dial pattern
+   intensity down for backgrounds. */
+.gs-bg-dots {
+    background-image: radial-gradient(
+        circle,
+        var(--gs-border) 1px,
+        transparent 1px
+    );
+    background-size: 24px 24px;
+    background-position: 0 0;
+}
+
+.gs-bg-hatch {
+    background-image: repeating-linear-gradient(
+        -45deg,
+        transparent 0,
+        transparent 6px,
+        color-mix(in srgb, var(--gs-border) 50%, transparent) 6px,
+        color-mix(in srgb, var(--gs-border) 50%, transparent) 7px
+    );
+}
+
+.gs-bg-grid {
+    background-image:
+        linear-gradient(var(--gs-border) 1px, transparent 1px),
+        linear-gradient(90deg, var(--gs-border) 1px, transparent 1px);
+    background-size: 24px 24px;
+}
+
+/* Quieter density for full-page backgrounds */
+.gs-bg-dots--soft {
+    background-size: 32px 32px;
+}
+
+/* ---- Custom scrollbar (global fallback) ----
+   Pencil identity: thin, restrained, brand-yellow on hover.
+   Existing per-component scrollbars (sidebar, content, tabs) still
+   override these on their own elements. */
+@supports (scrollbar-color: auto) {
+    html {
+        scrollbar-color: var(--gs-border-light) transparent;
+        scrollbar-width: thin;
+    }
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--gs-border-light);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: var(--gs-text-muted);
+}
+
+/* ---- Page enter shimmer ----
+   A 2px yellow line draws across the top of the host element when a
+   new page mounts — like a typewriter ribbon stroke. Disabled on
+   reduced-motion users. Apply to a positioned element (it uses an
+   absolutely-positioned ::before pseudo-element). */
+@keyframes gs-shimmer-line {
+    0% {
+        transform: scaleX(0);
+        opacity: 0;
+    }
+    20% {
+        opacity: 1;
+    }
+    100% {
+        transform: scaleX(1);
+        opacity: 0.85;
+    }
+}
+
+.gs-shimmer-line {
+    position: relative;
+}
+
+.gs-shimmer-line::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--gs-primary);
+    transform: scaleX(0);
+    transform-origin: left center;
+    animation: gs-shimmer-line 320ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    pointer-events: none;
+    z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .gs-shimmer-line::before {
+        animation: none;
+        transform: scaleX(1);
+        opacity: 0.5;
+    }
+}
+
+/* ---- Section divider (Pencil dotted-with-marker) ----
+   Inline marker between page sections. The "[!]" label in the middle
+   reinforces the bracket-tag identity. Use:
+     <div class="gs-section-divider"><span>[!]</span></div>
+   The two pseudo-elements paint dashed lines on either side. */
+.gs-section-divider {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-3);
+    margin: var(--gs-space-6) 0;
+    color: var(--gs-text-muted);
+    font-family: var(--gs-font-mono);
+    font-size: var(--gs-text-xs);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.gs-section-divider::before,
+.gs-section-divider::after {
+    content: "";
+    flex: 1;
+    height: 0;
+    border-top: 1px dashed var(--gs-border);
+}
+
+/* ---- Reduced-motion guards for wave 7 motion ---- */
+@media (prefers-reduced-motion: reduce) {
+    .gs-btn-primary,
+    .gs-btn--primary,
+    .gs-btn-primary:hover:not(:disabled),
+    .gs-btn--primary:hover:not(:disabled),
+    .gs-btn-primary:active:not(:disabled),
+    .gs-btn--primary:active:not(:disabled) {
+        transform: none !important;
+    }
+}
+
+/* =============================================================
+   PRINT STYLES — global
+   Wave 6: Professional print output for invoices, orders and
+   reports. Whatever the screen theme (light / dark / high-contrast),
+   the printed page is always white paper with black ink so
+   ink/toner consumption stays low and contrast stays maximal.
+
+   Utilities exposed:
+     .no-print              — hidden when printing
+     .gs-print-only         — hidden on screen, visible when printing
+     .gs-print-break-before — force new page before element
+     .gs-print-break-after  — force new page after element
+     .gs-print-break-avoid  — keep element together (no internal break)
+   ============================================================= */
+.gs-print-only {
+    display: none !important;
+}
+
+@media print {
+    /* --- Color reset: paper-white background, ink-black text ---
+       Override the design tokens so existing components automatically
+       render print-friendly without per-component overrides. */
+    :root,
+    [data-theme="dark"],
+    [data-theme="light"],
+    [data-theme="high-contrast"] {
+        --gs-bg: #ffffff !important;
+        --gs-bg-elevated: #ffffff !important;
+        --gs-bg-subtle: #ffffff !important;
+        --gs-surface: #ffffff !important;
+        --gs-surface-subtle: #ffffff !important;
+        --gs-text: #000000 !important;
+        --gs-text-muted: #555555 !important;
+        --gs-text-subtle: #777777 !important;
+        --gs-border: #cccccc !important;
+        --gs-border-subtle: #dddddd !important;
+        --gs-primary: #000000 !important;
+        --gs-primary-hover: #000000 !important;
+    }
+
+    html,
+    body {
+        background: #ffffff !important;
+        color: #000000 !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    /* --- Hide application chrome ---
+       Sidebar, topbar, drawer backdrop, toasts, modals, dropdowns,
+       skip-link, mobile nav, tooltips, error UI, action clusters
+       and anything explicitly tagged .no-print should not print. */
+    .gs-sidebar,
+    .gs-sidebar-backdrop,
+    .gs-topbar,
+    .gs-skip-link,
+    .gs-mobile-nav,
+    .gs-toast-host,
+    .gs-modal,
+    .gs-modal-overlay,
+    .gs-drawer,
+    .gs-drawer-overlay,
+    .gs-tooltip,
+    .gs-error-ui,
+    #blazor-error-ui,
+    .gs-page-shell__actions,
+    .gs-page-shell__breadcrumbs,
+    .gs-breadcrumb,
+    .no-print {
+        display: none !important;
+    }
+
+    /* --- Reveal print-only content --- */
+    .gs-print-only {
+        display: block !important;
+    }
+
+    /* --- Reset main layout: no sidebar offset, no max-width clamp --- */
+    .gs-layout,
+    .gs-main,
+    .gs-content,
+    .gs-page-shell,
+    .gs-page-shell__body,
+    .gs-page-shell__inner {
+        margin: 0 !important;
+        padding: 0 !important;
+        max-width: none !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+        box-shadow: none !important;
+    }
+
+    /* --- Cards / panels: thin grey border, no shadow, no fill --- */
+    .gs-card,
+    .gs-panel,
+    .gs-dashboard-card {
+        background: #ffffff !important;
+        border: 1px solid #cccccc !important;
+        box-shadow: none !important;
+        page-break-inside: avoid;
+    }
+
+    /* --- Tables: print-friendly borders, repeated headers --- */
+    table {
+        border-collapse: collapse !important;
+        width: 100% !important;
+        page-break-inside: auto;
+    }
+
+    thead {
+        display: table-header-group; /* repeat header on each printed page */
+    }
+
+    tfoot {
+        display: table-footer-group;
+    }
+
+    tr,
+    td,
+    th {
+        page-break-inside: avoid;
+        page-break-after: auto;
+    }
+
+    th,
+    td {
+        border: 1px solid #cccccc !important;
+        padding: 6px 8px !important;
+        background: #ffffff !important;
+        color: #000000 !important;
+    }
+
+    th {
+        font-weight: 700;
+        background: #f4f4f4 !important;
+    }
+
+    /* --- Page-break utilities --- */
+    .gs-print-break-before {
+        page-break-before: always;
+    }
+    .gs-print-break-after {
+        page-break-after: always;
+    }
+    .gs-print-break-avoid {
+        page-break-inside: avoid;
+    }
+
+    /* --- Typography: pt sizes for predictable print output --- */
+    body,
+    p,
+    td,
+    th,
+    li,
+    span,
+    div {
+        font-size: 10.5pt;
+        line-height: 1.4;
+        color: #000000 !important;
+    }
+    h1 {
+        font-size: 18pt;
+    }
+    h2 {
+        font-size: 14pt;
+    }
+    h3 {
+        font-size: 12pt;
+    }
+    h4 {
+        font-size: 11pt;
+    }
+
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        page-break-after: avoid;
+        color: #000000 !important;
+    }
+
+    /* --- Links: show URL after text for paper context, but skip
+            in-page anchors and JS handlers (noise). --- */
+    a[href]:after {
+        content: " (" attr(href) ")";
+        font-size: 9pt;
+        color: #555555;
+        font-weight: normal;
+    }
+    a[href^="#"]:after,
+    a[href^="javascript:"]:after,
+    a[href^="mailto:"]:after,
+    a[href^="tel:"]:after {
+        content: "";
+    }
+
+    /* --- Buttons: collapse to text-only so a leaked button does
+            not appear as an empty bordered box on paper. --- */
+    button,
+    .gs-btn {
+        background: transparent !important;
+        border: none !important;
+        color: #000000 !important;
+        padding: 0 !important;
+        box-shadow: none !important;
+    }
+
+    /* --- Images: cap width so screenshots/logos do not overflow --- */
+    img {
+        max-width: 100% !important;
+        page-break-inside: avoid;
+    }
+
+    /* --- Form inputs in printable context: render the *value*
+            without chrome. --- */
+    input,
+    select,
+    textarea {
+        background: transparent !important;
+        border: none !important;
+        border-bottom: 1px solid #cccccc !important;
+        color: #000000 !important;
+        box-shadow: none !important;
+    }
+
+    /* --- Page geometry: A4 with a comfortable margin, slightly
+            taller top margin on the first page to leave room for
+            the brand stripe in document headers. --- */
+    @page {
+        size: A4;
+        margin: 1.5cm 1.2cm;
+    }
+    @page :first {
+        margin-top: 1.8cm;
+    }
+}
+
+/* =============================================================
+ * Keyboard shortcut chips + help panel
+ *
+ * Wave 8 (micro-polish): the <kbd> chip is shared by tooltips,
+ * search dropdown hints and the KeyboardShortcutsModal help panel.
+ * The .gs-kbd--mod modifier renders "Cmd" instead of "Ctrl" on
+ * macOS so the help text matches the actual key the user presses.
+ * Detection is done via the @media (any-pointer: fine) +
+ * platform CSS hook below; the JS handler takes care of routing.
+ * ============================================================= */
+.gs-kbd {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    padding: 2px 6px;
+    font-family: var(--gs-font-mono);
+    font-size: var(--gs-text-xs);
+    font-weight: 600;
+    line-height: 1.4;
+    color: var(--gs-text-primary);
+    background: var(--gs-bg-elevated);
+    border: 1px solid var(--gs-border);
+    border-bottom-width: 2px;
+    border-radius: var(--gs-radius-sm);
+    box-shadow: 0 1px 0 var(--gs-border);
+    white-space: nowrap;
+    user-select: none;
+}
+
+/* macOS users see "Cmd" — set via JS-emitted html[data-os="mac"]
+ * if you ever wire it up; falls back to the literal text the
+ * Razor component emits otherwise (defaults to "Ctrl"). */
+html[data-os="mac"] .gs-kbd--mod::before {
+    content: "Cmd";
+}
+html[data-os="mac"] .gs-kbd--mod {
+    color: transparent;
+    position: relative;
+}
+html[data-os="mac"] .gs-kbd--mod::before {
+    position: absolute;
+    inset: 0;
+    color: var(--gs-text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Help panel layout (rendered inside <Drawer> body). */
+.gs-shortcuts-help {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-5, 20px);
+    padding-bottom: var(--gs-space-4, 16px);
+}
+
+.gs-shortcuts-help__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-2, 8px);
+}
+
+.gs-shortcuts-help__group-title {
+    margin: 0;
+    font-family: var(--gs-font-mono);
+    font-size: var(--gs-text-xs);
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--gs-text-muted);
+}
+
+.gs-shortcuts-help__list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1, 4px);
+    margin: 0;
+}
+
+.gs-shortcuts-help__row {
+    display: grid;
+    grid-template-columns: minmax(110px, max-content) 1fr;
+    align-items: center;
+    column-gap: var(--gs-space-3, 12px);
+    padding: var(--gs-space-2, 8px) 0;
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.gs-shortcuts-help__row:last-child {
+    border-bottom: 0;
+}
+
+.gs-shortcuts-help__keys {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    flex-wrap: wrap;
+}
+
+.gs-shortcuts-help__sep {
+    font-size: var(--gs-text-xs);
+    color: var(--gs-text-muted);
+    padding: 0 2px;
+}
+
+.gs-shortcuts-help__sep--then {
+    font-style: italic;
+}
+
+.gs-shortcuts-help__desc {
+    margin: 0;
+    font-size: var(--gs-text-sm, 0.875rem);
+    color: var(--gs-text-primary);
+}
+
+.gs-shortcuts-help__hint {
+    margin: 0;
+    padding-top: var(--gs-space-3, 12px);
+    font-size: var(--gs-text-xs);
+    color: var(--gs-text-muted);
+    border-top: 1px dashed var(--gs-border);
+}
+
+@media (max-width: 480px) {
+    .gs-shortcuts-help__row {
+        grid-template-columns: 1fr;
+        row-gap: 4px;
+    }
+}
+
+/* Blazor hata çubuğu (MainLayout + EmptyLayout). blazor.web.js yalnızca hata olduğunda
+   display:block yapar. UI-06: gizleme kuralı yalnızca MainLayout'un scoped CSS'indeydi;
+   giriş / şifremi unuttum sayfalarında çubuk hep görünüyordu. */
+#blazor-error-ui.gs-error-ui {
+    display: none;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    padding: 0.75rem 1.25rem;
+    background-color: var(--gs-danger);
+    color: white;
+    z-index: var(--gs-z-modal);
+    align-items: center;
+    gap: 1rem;
+}
+
+#blazor-error-ui .gs-error-ui__reload {
+    color: white;
+    text-decoration: underline;
+}
+
+#blazor-error-ui .gs-error-ui__dismiss {
+    position: absolute;
+    right: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    background: transparent;
+    border: none;
+    color: white;
+    cursor: pointer;
+    padding: 0.25rem;
+}

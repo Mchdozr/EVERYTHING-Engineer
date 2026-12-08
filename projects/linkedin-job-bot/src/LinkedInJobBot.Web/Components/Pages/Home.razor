@@ -1,0 +1,112 @@
+﻿@page "/"
+@inject IApplicationLogStore LogStore
+@inject IJobApplicationOrchestrator Orchestrator
+@inject RunStateService RunState
+@inject ISnackbar Snackbar
+
+<PageTitle>Dashboard</PageTitle>
+
+<MudStack Spacing="3">
+    <MudText Typo="Typo.h4">Dashboard</MudText>
+
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+        İlk kullanımda <MudLink Href="/login-setup">LinkedIn Giriş</MudLink> sayfasından oturum açın.
+        DryRun kapalıyken gerçek başvuru yapılır.
+    </MudAlert>
+
+    <MudGrid>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="2">
+                <MudText Typo="Typo.subtitle2">Son Tarama</MudText>
+                <MudText Typo="Typo.h5">@(_latest?.RunDate.ToLocalTime().ToString("dd MMM HH:mm") ?? "-")</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="2">
+                <MudText Typo="Typo.subtitle2">Bulunan İlan</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Info">@(_latest?.JobsFound ?? 0)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="2">
+                <MudText Typo="Typo.subtitle2">Başvuru</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Success">@(_latest?.Applied ?? 0)</MudText>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Class="pa-4" Elevation="2">
+                <MudText Typo="Typo.subtitle2">Hata</MudText>
+                <MudText Typo="Typo.h5" Color="Color.Error">@(_latest?.Failed ?? 0)</MudText>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudStack Row="true" Spacing="2">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                   StartIcon="@Icons.Material.Filled.PlayArrow"
+                   Disabled="@RunState.IsRunning"
+                   OnClick="RunNowAsync">
+            @(RunState.IsRunning ? "Çalışıyor..." : "Şimdi Tara & Başvur")
+        </MudButton>
+        <MudButton Variant="Variant.Outlined" Color="Color.Default" OnClick="LoadDataAsync">Yenile</MudButton>
+    </MudStack>
+
+    <MudTable Items="@(_latest?.Entries ?? [])" Hover="true" Striped="true" Dense="true">
+        <HeaderContent>
+            <MudTh>Pozisyon</MudTh>
+            <MudTh>Şirket</MudTh>
+            <MudTh>Eşleşme</MudTh>
+            <MudTh>Durum</MudTh>
+            <MudTh>Mesaj</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Pozisyon">
+                <MudLink Href="@context.Url" Target="_blank">@context.Title</MudLink>
+            </MudTd>
+            <MudTd DataLabel="Şirket">@context.Company</MudTd>
+            <MudTd DataLabel="Eşleşme">@($"{context.MatchScore:P0}")</MudTd>
+            <MudTd DataLabel="Durum">
+                <MudChip T="string" Size="Size.Small" Color="@GetStatusColor(context.Status)">@context.Status</MudChip>
+            </MudTd>
+            <MudTd DataLabel="Mesaj">@context.Message</MudTd>
+        </RowTemplate>
+    </MudTable>
+</MudStack>
+
+@code {
+    private DailyRunSummary? _latest;
+
+    protected override async Task OnInitializedAsync() => await LoadDataAsync();
+
+    private async Task LoadDataAsync()
+    {
+        var runs = await LogStore.GetRecentRunsAsync(1);
+        _latest = runs.FirstOrDefault();
+    }
+
+    private async Task RunNowAsync()
+    {
+        RunState.SetRunning(true, "Tarama başlatıldı");
+        try
+        {
+            _latest = await Orchestrator.RunDailyRunAsync();
+            Snackbar.Add($"Tamamlandı: {_latest.Applied} başvuru", Severity.Success);
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+        finally
+        {
+            RunState.SetRunning(false);
+        }
+    }
+
+    private static Color GetStatusColor(ApplicationStatus status) => status switch
+    {
+        ApplicationStatus.Applied => Color.Success,
+        ApplicationStatus.DryRun => Color.Info,
+        ApplicationStatus.Failed => Color.Error,
+        _ => Color.Default
+    };
+}

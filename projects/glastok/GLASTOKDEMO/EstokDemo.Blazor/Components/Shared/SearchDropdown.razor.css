@@ -1,0 +1,196 @@
+.gs-search-dropdown {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    width: 360px;
+    max-height: 420px;
+    background-color: var(--gs-surface);
+    border: 2px solid var(--gs-border);
+    box-shadow: var(--gs-shadow-lg);
+    z-index: var(--gs-z-dropdown, 1000);
+    display: none;
+    overflow: hidden;
+}
+
+.gs-search-dropdown--visible {
+    display: block;
+    animation: gs-fade-slide-in 0.15s ease-out;
+}
+
+@keyframes gs-fade-slide-in {
+    from {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.gs-search-dropdown__input-wrapper {
+    position: relative;
+    padding: 12px;
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.gs-search-dropdown__input {
+    width: 100%;
+    padding: 10px 36px 10px 12px;
+    font-family: "Space Grotesk", sans-serif;
+    /* iOS auto-zoom defense: must be >=16px on real input elements */
+    font-size: 16px;
+    color: var(--gs-text);
+    background-color: var(--gs-bg);
+    border: 2px solid var(--gs-border);
+    outline: none;
+    transition: border-color 0.15s ease;
+}
+
+.gs-search-dropdown__input::placeholder {
+    color: var(--gs-text-muted);
+}
+
+.gs-search-dropdown__input:focus {
+    border-color: var(--gs-primary);
+}
+
+.gs-search-dropdown__spinner {
+    position: absolute;
+    right: 22px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--gs-border);
+    border-top-color: var(--gs-primary);
+    border-radius: 50%;
+    animation: gs-spin 0.8s linear infinite;
+}
+
+@keyframes gs-spin {
+    to {
+        transform: translateY(-50%) rotate(360deg);
+    }
+}
+
+.gs-search-dropdown__results {
+    max-height: 340px;
+    overflow-y: auto;
+}
+
+.gs-search-dropdown__group {
+    border-bottom: 1px solid var(--gs-border);
+}
+
+.gs-search-dropdown__group:last-child {
+    border-bottom: none;
+}
+
+.gs-search-dropdown__group-title {
+    padding: 8px 12px;
+    font-family: "Space Grotesk", sans-serif;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--gs-text-muted);
+    background-color: var(--gs-bg);
+}
+
+.gs-search-dropdown__item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    color: var(--gs-text);
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+    cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .gs-search-dropdown__item:hover {
+        background-color: var(--gs-dark-accent);
+    }
+}
+
+.gs-search-dropdown__item-icon {
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--gs-dark-accent);
+    color: var(--gs-text-muted);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .gs-search-dropdown__item:hover .gs-search-dropdown__item-icon {
+        color: var(--gs-primary);
+    }
+}
+
+.gs-search-dropdown__item-content {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.gs-search-dropdown__item-title {
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--gs-text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gs-search-dropdown__item-subtitle {
+    font-size: 11px;
+    color: var(--gs-text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gs-search-dropdown__empty {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--gs-text-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+}
+
+.gs-search-dropdown__empty svg {
+    opacity: 0.5;
+}
+
+/* Mobile responsive */
+@media (max-width: 480px) {
+    .gs-search-dropdown {
+        position: fixed;
+        top: 64px;
+        left: 16px;
+        right: 16px;
+        width: auto;
+        max-height: calc(100vh - 80px); /* fallback */
+        max-height: calc(100dvh - 80px); /* dynamic viewport — iOS Safari */
+    }
+}
+
+/* Hover guard — touch devices keep the resting style after a tap. */
+@media (hover: none) {
+    .gs-search-dropdown__item:hover {
+        background-color: transparent;
+    }
+
+    .gs-search-dropdown__item:hover .gs-search-dropdown__item-icon {
+        color: var(--gs-text-muted);
+    }
+}

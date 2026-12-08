@@ -1,0 +1,52 @@
+@*
+    Tooltip — lightweight hover/focus tooltip.
+
+    Audit references:
+    - claudedocs/ui-audit-2026-05-11/03-shared-components.md (Tooltip sketch)
+    - 07-mobile-tablet-responsive.md (104 unguarded :hover audit) — this
+      component uses @media (hover: hover) so the tooltip never sticks on
+      mobile after a tap.
+
+    Usage:
+        <Tooltip Text="Yeni müşteri ekle" Placement="bottom">
+            <Button Variant="ghost" Size="sm" OnClick="OpenNewCustomer">+</Button>
+        </Tooltip>
+
+    Notes:
+    - Uses pure CSS for visibility (no JS interop).
+    - Trigger element keeps its own keyboard semantics; the tooltip is shown
+      whenever the wrapper receives :hover or :focus-within.
+    - aria-describedby is rendered on the wrapper because the trigger may be
+      arbitrary content. Screen readers walking the wrapper still announce
+      the tooltip text.
+*@
+
+<span class="gs-tooltip"
+      data-placement="@Placement"
+      style="@($"--gs-tooltip-delay:{Delay}ms;")"
+      aria-describedby="@_tooltipId">
+    <span class="gs-tooltip__trigger">
+        @ChildContent
+    </span>
+    <span class="gs-tooltip__bubble"
+          id="@_tooltipId"
+          role="tooltip">
+        @Text
+    </span>
+</span>
+
+@code {
+    /// <summary>The tooltip text. Required.</summary>
+    [Parameter, EditorRequired] public string Text { get; set; } = string.Empty;
+
+    /// <summary>"top" | "bottom" | "left" | "right". Default "top".</summary>
+    [Parameter] public string Placement { get; set; } = "top";
+
+    /// <summary>Show-delay in milliseconds. Default 300.</summary>
+    [Parameter] public int Delay { get; set; } = 300;
+
+    /// <summary>The trigger element wrapped by the tooltip.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private readonly string _tooltipId = $"gs-tooltip-{Guid.NewGuid():N}";
+}

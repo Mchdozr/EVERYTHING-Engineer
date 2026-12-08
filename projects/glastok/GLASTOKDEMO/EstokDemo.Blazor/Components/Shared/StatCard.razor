@@ -1,0 +1,79 @@
+@namespace EstokDemo.Blazor.Components.Shared
+@*
+    StatCard — canonical KPI / stat tile.
+
+    Replaces two parallel implementations that drifted:
+      - Home dashboard's home-kpi (large, with icon, clickable)
+      - EInvoiceHistory's einv-stat (small, no icon, static)
+
+    Use Size="lg" + OnClick to get the dashboard-style tile.
+    Use Size="sm" (default) for read-only stat strips.
+
+    Visual parity reference: claudedocs/ui-rewrite-verify-2026-05-11/06-visual-parity.md §I5.
+*@
+
+@if (OnClick.HasDelegate)
+{
+    <button type="button"
+            class="@CardClass"
+            @onclick="OnClick"
+            aria-label="@AriaLabel">
+        @ChildBody
+    </button>
+}
+else
+{
+    <div class="@CardClass">
+        @ChildBody
+    </div>
+}
+
+@code {
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string Value { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public string? Trend { get; set; }
+    [Parameter] public bool TrendUp { get; set; } = true;
+    [Parameter] public string BorderColor { get; set; } = "primary"; // primary, dark, success, warning, danger
+    [Parameter] public RenderFragment? Icon { get; set; }
+    [Parameter] public bool UseMono { get; set; } = false;
+    [Parameter] public string Size { get; set; } = "sm"; // sm | lg
+    [Parameter] public EventCallback OnClick { get; set; }
+    [Parameter] public string? AriaLabel { get; set; }
+
+    private string CardClass =>
+        $"gs-stat-card gs-stat-card--{BorderColor} gs-stat-card--{Size}"
+        + (OnClick.HasDelegate ? " gs-stat-card--clickable" : string.Empty);
+
+    private RenderFragment ChildBody => __builder =>
+    {
+        <div class="gs-stat-card__content">
+            <span class="gs-stat-card__label">@Title</span>
+            <span class="gs-stat-card__value @(UseMono ? "gs-mono" : "")">@Value</span>
+            @if (!string.IsNullOrEmpty(Subtitle))
+            {
+                <span class="gs-stat-card__subtitle">@Subtitle</span>
+            }
+        </div>
+        @if (Icon != null)
+        {
+            <div class="gs-stat-card__icon">
+                @Icon
+            </div>
+        }
+        @if (Trend != null)
+        {
+            <div class="gs-stat-card__trend gs-stat-card__trend--@(TrendUp ? "up" : "down")">
+                @if (TrendUp)
+                {
+                    <TrendUpIcon Size="16" />
+                }
+                else
+                {
+                    <TrendDownIcon Size="16" />
+                }
+                <span>@Trend</span>
+            </div>
+        }
+    };
+}

@@ -1,0 +1,1151 @@
+@page "/sales-orders/new"
+@page "/sales-orders/{Id:int}"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Blazor.Services
+@using EstokDemo.Shared
+@using EstokDemo.Shared.Services
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject AuthenticationStateProvider AuthState
+@inject ToastService Toasts
+
+<PageTitle>@PageTitleText</PageTitle>
+
+<PageShell Title="@PageHeaderTitle"
+           Subtitle="@PageHeaderSubtitle"
+           BreadcrumbItems="@_crumbs"
+           HeaderActions="@_headerActions">
+
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <AlertBox Variant="danger"
+                  Message="@errorMessage"
+                  Dismissible="true"
+                  CssClass="salesorderedit__alert"
+                  OnDismiss="@(() => errorMessage = null)" />
+    }
+
+    @if (loading)
+    {
+        @* Canonical skeleton loader (replaces inline spinner block) *@
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="5" Columns="2" />
+        </DashboardCard>
+    }
+    else if (isView && order != null)
+    {
+        @* ======================== VIEW MODE ======================== *@
+        <div class="salesorderedit">
+
+            @* ======== PRINT-ONLY HEADER (hidden on screen via .gs-print-only) ======== *@
+            <div class="gs-print-only salesorderedit__print-header" aria-hidden="true">
+                <div class="salesorderedit__print-brand">
+                    GLASTOK
+                    <small>SATIS SIPARISI</small>
+                </div>
+                <div class="salesorderedit__print-doc">
+                    @L.T("salesorderedit.field.orderNumber") #@order.OrderNumber<br />
+                    @TurkeyTime.FormatTurkeyDate(order.CreatedAt)
+                </div>
+            </div>
+
+            <DashboardCard Title="@L.T("salesorderedit.section.summary")">
+                <div class="salesorderedit__view-grid">
+                    <div class="salesorderedit__view-row">
+                        <span class="salesorderedit__view-label">@L.T("salesorderedit.field.orderNumber")</span>
+                        <strong class="salesorderedit__view-value">@order.OrderNumber</strong>
+                    </div>
+                    <div class="salesorderedit__view-row">
+                        <span class="salesorderedit__view-label">@L.T("salesorderedit.field.status")</span>
+                        <span class="gs-badge">@order.StatusText</span>
+                    </div>
+                    <div class="salesorderedit__view-row">
+                        <span class="salesorderedit__view-label">@L.T("salesorderedit.field.customer")</span>
+                        <strong class="salesorderedit__view-value">@order.CustomerName</strong>
+                    </div>
+                    <div class="salesorderedit__view-row">
+                        <span class="salesorderedit__view-label">@L.T("salesorderedit.field.createdAt")</span>
+                        <span class="salesorderedit__view-value">@TurkeyTime.FormatTurkeyDateTime(order.CreatedAt)</span>
+                    </div>
+                    @if (!string.IsNullOrEmpty(order.DeliveryAddress))
+                    {
+                        <div class="salesorderedit__view-row salesorderedit__view-row--wide">
+                            <span class="salesorderedit__view-label">@L.T("salesorderedit.field.deliveryAddress")</span>
+                            <span class="salesorderedit__view-value">@order.DeliveryAddress</span>
+                        </div>
+                    }
+                </div>
+            </DashboardCard>
+
+            @if (order.Status == 2 || order.Status == 3)
+            {
+                <DashboardCard Title="@L.T("salesorderedit.section.fulfillment")">
+                    <div class="salesorderedit__stepper" role="list">
+                        @for (var i = 0; i < fulfillmentSteps.Length; i++)
+                        {
+                            var step = fulfillmentSteps[i];
+                            var isActive = order.FulfillmentStatus >= step.Value;
+                            var isCurrent = order.FulfillmentStatus == step.Value;
+                            var nextStep = GetNextFulfillmentStep();
+                            var isClickableNext = canInteractFulfillment && nextStep != null && nextStep.Value == step.Value && !fulfillmentUpdating;
+                            var stepClasses = $"salesorderedit__step{(isActive ? " is-active" : "")}{(isCurrent ? " is-current" : "")}";
+                            var stepLabel = L.T(step.LabelKey);
+
+                            <div class="salesorderedit__step-wrap" role="listitem">
+                                @if (isClickableNext)
+                                {
+                                    <button type="button"
+                                            class="@($"{stepClasses} salesorderedit__step--clickable")"
+                                            title="@L.T("salesorderedit.stepper.advance")"
+                                            aria-label="@($"{stepLabel} - {L.T("salesorderedit.stepper.advance")}")"
+                                            @onclick="AdvanceFulfillmentStatus">
+                                        <span class="salesorderedit__step-icon" aria-hidden="true">@step.Icon</span>
+                                        <span class="salesorderedit__step-label">@stepLabel</span>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <div class="@stepClasses"
+                                         aria-current="@(isCurrent ? "step" : null)"
+                                         aria-label="@stepLabel">
+                                        <span class="salesorderedit__step-icon" aria-hidden="true">@step.Icon</span>
+                                        <span class="salesorderedit__step-label">@stepLabel</span>
+                                    </div>
+                                }
+                                @if (i < fulfillmentSteps.Length - 1)
+                                {
+                                    var connectorClass = "salesorderedit__connector" + (order.FulfillmentStatus > step.Value ? " is-active" : "");
+                                    <span class="@connectorClass" aria-hidden="true"></span>
+                                }
+                            </div>
+                        }
+                    </div>
+                    @if (GetNextFulfillmentStep() != null && canInteractFulfillment)
+                    {
+                        <div class="salesorderedit__stepper-cta">
+                            <Button Variant="primary"
+                                    Size="sm"
+                                    Loading="@fulfillmentUpdating"
+                                    Disabled="@fulfillmentUpdating"
+                                    OnClick="AdvanceFulfillmentStatus">
+                                @{
+                                    var n = GetNextFulfillmentStep()!;
+                                }
+                                @n.Icon @L.T(n.LabelKey)
+                            </Button>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(fulfillmentError))
+                    {
+                        <AlertBox Variant="danger" Message="@fulfillmentError" CssClass="salesorderedit__fulfillment-error" />
+                    }
+                </DashboardCard>
+            }
+
+            <DashboardCard Title="@L.T("salesorderedit.section.items")" NoPadding="true">
+                <ResponsiveTable Items="@order.Items"
+                                 TItem="SalesOrderItemDto"
+                                 RowKey="@(i => (object)i.Id)"
+                                 Caption="@L.T("salesorderedit.section.items")"
+                                 SwitchAtPx="1024">
+                    <Columns>
+                        <Column TItem="SalesOrderItemDto" Title="#" Width="48px" Align="center" Hide="md">
+                            <Template Context="i">
+                                <span class="salesorderedit__cell-index">@(order!.Items.IndexOf(i) + 1)</span>
+                            </Template>
+                        </Column>
+                        <Column TItem="SalesOrderItemDto" Title="@L.T("salesorderedit.col.product")">
+                            <Template Context="i">
+                                <span class="salesorderedit__cell-name">@i.ProductName</span>
+                                @if (canViewSalesOrderPricing)
+                                {
+                                    <small class="salesorderedit__cell-code">@i.ProductCode</small>
+                                }
+                            </Template>
+                        </Column>
+                        <Column TItem="SalesOrderItemDto" Title="@L.T("salesorderedit.col.qty")" Width="72px" Align="right">
+                            <Template Context="i">
+                                <span class="salesorderedit__cell-numeric salesorderedit__cell-numeric--strong">@i.Quantity.Qty(i.UnitSymbol)</span>
+                            </Template>
+                        </Column>
+                        @if (canViewSalesOrderPricing)
+                        {
+                            <Column TItem="SalesOrderItemDto" Title="@L.T("salesorderedit.col.unitPrice")" Width="110px" Align="right">
+                                <Template Context="i">
+                                    <span class="salesorderedit__cell-numeric">@L.FormatCurrency(i.UnitPrice)</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="SalesOrderItemDto" Title="@L.T("salesorderedit.col.vatRate")" Width="72px" Align="right" Hide="lg">
+                                <Template Context="i">
+                                    <span class="salesorderedit__cell-numeric">%@i.VatRate</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="SalesOrderItemDto" Title="@L.T("salesorderedit.col.discountRate")" Width="72px" Align="right" Hide="lg">
+                                <Template Context="i">
+                                    <span class="salesorderedit__cell-numeric">@(i.DiscountRate > 0 ? $"%{i.DiscountRate}" : "-")</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="SalesOrderItemDto" Title="@L.T("salesorderedit.col.lineTotal")" Width="120px" Align="right">
+                                <Template Context="i">
+                                    <strong class="salesorderedit__cell-numeric salesorderedit__cell-numeric--strong">@L.FormatCurrency(i.LineTotal)</strong>
+                                </Template>
+                            </Column>
+                        }
+                    </Columns>
+                    <MobileCardTemplate Context="i">
+                        <div class="salesorderedit__mc">
+                            <div class="salesorderedit__mc-header">
+                                <strong>@(order!.Items.IndexOf(i) + 1). @i.ProductName</strong>
+                                @if (canViewSalesOrderPricing)
+                                {
+                                    <span class="salesorderedit__cell-code">@i.ProductCode</span>
+                                }
+                            </div>
+                            <div class="salesorderedit__mc-body">
+                                <div class="salesorderedit__mc-row">
+                                    <span class="salesorderedit__mc-label">@L.T("salesorderedit.col.qty")</span>
+                                    <span class="salesorderedit__cell-numeric">@i.Quantity.Qty(i.UnitSymbol)</span>
+                                </div>
+                                @if (canViewSalesOrderPricing)
+                                {
+                                    <div class="salesorderedit__mc-row">
+                                        <span class="salesorderedit__mc-label">@L.T("salesorderedit.col.unitPrice")</span>
+                                        <span class="salesorderedit__cell-numeric">@L.FormatCurrency(i.UnitPrice)</span>
+                                    </div>
+                                    <div class="salesorderedit__mc-row">
+                                        <span class="salesorderedit__mc-label">@L.T("salesorderedit.col.vatRate")</span>
+                                        <span class="salesorderedit__cell-numeric">%@i.VatRate</span>
+                                    </div>
+                                    <div class="salesorderedit__mc-row">
+                                        <span class="salesorderedit__mc-label">@L.T("salesorderedit.col.discountRate")</span>
+                                        <span class="salesorderedit__cell-numeric">@(i.DiscountRate > 0 ? $"%{i.DiscountRate}" : "-")</span>
+                                    </div>
+                                    <div class="salesorderedit__mc-row salesorderedit__mc-row--total">
+                                        <span class="salesorderedit__mc-label">@L.T("salesorderedit.col.lineTotal")</span>
+                                        <strong class="salesorderedit__cell-numeric salesorderedit__cell-numeric--strong">@L.FormatCurrency(i.LineTotal)</strong>
+                                    </div>
+                                }
+                            </div>
+                        </div>
+                    </MobileCardTemplate>
+                </ResponsiveTable>
+            </DashboardCard>
+
+            @if (canViewSalesOrderPricing)
+            {
+                <DashboardCard Title="@L.T("salesorderedit.section.totals")">
+                    <div class="salesorderedit__totals">
+                        <div class="salesorderedit__totals-box">
+                            <div class="salesorderedit__total-row">
+                                <span>@L.T("salesorderedit.totals.subtotal")</span>
+                                <span class="salesorderedit__cell-numeric">@L.FormatCurrency(order.SubTotal)</span>
+                            </div>
+                            @if (order.DiscountTotal > 0)
+                            {
+                                <div class="salesorderedit__total-row salesorderedit__total-row--discount">
+                                    <span>@L.T("salesorderedit.totals.discount")</span>
+                                    <span class="salesorderedit__cell-numeric">-@L.FormatCurrency(order.DiscountTotal)</span>
+                                </div>
+                            }
+                            <div class="salesorderedit__total-row">
+                                <span>@L.T("salesorderedit.totals.vat")</span>
+                                <span class="salesorderedit__cell-numeric">@L.FormatCurrency(order.VatTotal)</span>
+                            </div>
+                            <div class="salesorderedit__total-row salesorderedit__total-row--grand">
+                                <span>@L.T("salesorderedit.totals.grand")</span>
+                                <span class="salesorderedit__cell-numeric">@L.FormatCurrency(order.GrandTotal)</span>
+                            </div>
+                        </div>
+                    </div>
+                </DashboardCard>
+            }
+
+            @* ======== PRINT-ONLY FOOTER (signatures) ======== *@
+            <div class="gs-print-only salesorderedit__print-footer" aria-hidden="true">
+                <div class="salesorderedit__print-signature-grid">
+                    <div class="salesorderedit__print-signature-cell">@L.T("invoicedetail.print.preparedBy")</div>
+                    <div class="salesorderedit__print-signature-cell">@L.T("invoicedetail.print.receivedBy")</div>
+                </div>
+                <div style="margin-top: 8pt; text-align: center;">
+                    GLASTOK &copy; @DateTime.Now.Year — @L.T("invoicedetail.print.computerGenerated")
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        @* ======================== CREATE MODE ======================== *@
+        <EditForm Model="model" OnValidSubmit="HandleSubmit" FormName="SalesOrderForm">
+            <DataAnnotationsValidator />
+
+            <div class="salesorderedit">
+
+                <DashboardCard Title="@L.T("salesorderedit.section.general.refined")">
+                    <div class="salesorderedit__general-grid">
+                        <FormField Label="@L.T("salesorderedit.field.customer")"
+                                   Required="true"
+                                   CssClass="salesorderedit__field--wide">
+                            @if (!useManualCustomer)
+                            {
+                    <SearchableSelect TItem="CustomerDto"
+                                      Items="customers"
+                                      SearchItems="SearchCustomersAsync"
+                                      SelectedItem="selectedCustomer"
+                                      SelectedItemChanged="OnCustomerSelected"
+                                      DisplayText="@(c => c.DisplayName)"
+                                      ItemValue="@(c => c.Id)"
+                                                  Placeholder="@L.T("salesorderedit.field.customer.placeholder")" />
+                                <button type="button"
+                                        class="salesorderedit__inline-action"
+                                        @onclick="EnableManualCustomer">
+                                    + @L.T("salesorderedit.field.newCustomer.add")
+                                </button>
+                            }
+                            else
+                            {
+                                <input type="text"
+                                       class="gs-input"
+                                       placeholder="@L.T("salesorderedit.field.newCustomer.placeholder")"
+                                       autocomplete="off"
+                                       maxlength="200"
+                                       @bind="manualCustomerName" />
+                                <div class="salesorderedit__field-help">@L.T("salesorderedit.field.newCustomer.help")</div>
+                                <button type="button"
+                                        class="salesorderedit__inline-action salesorderedit__inline-action--muted"
+                                        @onclick="DisableManualCustomer">
+                                    @L.T("salesorderedit.field.newCustomer.cancel")
+                                </button>
+                            }
+                        </FormField>
+
+                        <FormField Label="@L.T("salesorderedit.field.warehouse")"
+                                   Required="true"
+                                   HelpText="@L.T("salesorderedit.help.warehouse")">
+                            <SearchableSelect TItem="WarehouseDto"
+                                              Items="warehouses"
+                                              SelectedItem="selectedWarehouse"
+                                              SelectedItemChanged="OnWarehouseSelected"
+                                              DisplayText="@(w => w.Name)"
+                                              ItemValue="@(w => w.Id)"
+                                              Placeholder="@L.T("salesorderedit.field.warehouse.placeholder")" />
+                        </FormField>
+
+                        <FormField Label="@L.T("salesorderedit.field.notes")"
+                                   HelpText="@L.T("salesorderedit.help.notes")">
+                            <input type="text"
+                                   class="gs-input"
+                                   placeholder="@L.T("salesorderedit.placeholder.notes.refined")"
+                                   autocomplete="off"
+                                   maxlength="1000"
+                                   @bind="model.Notes" />
+                        </FormField>
+
+                        <FormField Label="@L.T("salesorderedit.field.deliveryAddress")"
+                                   HelpText="@L.T("salesorderedit.help.deliveryAddress")"
+                                   CssClass="salesorderedit__field--wide">
+                            <textarea class="gs-input"
+                                      rows="2"
+                                      maxlength="500"
+                                      placeholder="@L.T("salesorderedit.field.deliveryAddress.placeholder")"
+                                      @bind="model.DeliveryAddress"></textarea>
+                        </FormField>
+                </div>
+                </DashboardCard>
+
+                <DashboardCard Title="@L.T("salesorderedit.section.items.refined")" NoPadding="true">
+                    <ResponsiveTable Items="@model.Items"
+                                     TItem="CreateSalesOrderItemDto"
+                                     RowKey="@(i => (object)System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(i))"
+                                     Caption="@L.T("salesorderedit.section.items.refined")"
+                                     SwitchAtPx="1024">
+                        <Columns>
+                            <Column TItem="CreateSalesOrderItemDto" Title="@L.T("salesorderedit.col.product")">
+                                <Template Context="item">
+                                    @{ var idx = model.Items.IndexOf(item); }
+                                <SearchableSelect TItem="ProductDto"
+                                                  Items="products"
+                                                  SearchItems="SearchProductsAsync"
+                                                  SelectedItem="GetSelectedProduct(idx)"
+                                                      SelectedItemChanged="p => OnProductSelectedAsync(idx, p)"
+                                                      DisplayText="@(p => $"{p.Code} - {p.Name} ({L.FormatCurrency(p.UnitPrice)})")"
+                                                  ItemValue="@(p => p.Id)"
+                                                      Placeholder="@L.T("salesorderedit.product.searchPlaceholder")">
+                                        <ItemTemplate Context="prod">
+                                            <div class="salesorderedit__product-option">
+                                                <span class="salesorderedit__product-option-code">@prod.Code</span>
+                                                <span class="salesorderedit__product-option-name">@prod.Name</span>
+                                                <span class="salesorderedit__product-option-stock">@L.T("salesorderedit.product.stockLabel"): @GetDisplayStock(prod)</span>
+                                                <span class="salesorderedit__product-option-price">@L.FormatCurrency(prod.UnitPrice)</span>
+                                        </div>
+                                    </ItemTemplate>
+                                </SearchableSelect>
+                                @if (item.ProductId > 0 && model.WarehouseId.HasValue)
+                                {
+                                        <div class="salesorderedit__stock-meta">
+                                            @L.T("salesorderedit.stock.available"): @GetWarehouseStock(item.ProductId).Qty()@(GetPendingDraft(item.ProductId) > 0 ? $" · {L.T("salesorderedit.product.pendingLabel")}: {GetPendingDraft(item.ProductId).Qty()}" : "") · @L.T("salesorderedit.stock.requested"): @item.Quantity.Qty()
+                                        </div>
+                                    }
+                                </Template>
+                            </Column>
+                            <Column TItem="CreateSalesOrderItemDto" Title="@L.T("salesorderedit.col.qty")" Width="100px" Align="right">
+                                <Template Context="item">
+                                    @{ var qIdx = model.Items.IndexOf(item); }
+                                    <input type="number"
+                                           class="gs-input gs-input--compact salesorderedit__qty-input @(IsInsufficientStock(item) ? "salesorderedit__qty-input--invalid" : "")"
+                                           inputmode="@QtyInputModeFor(item.ProductId)"
+                                           min="@QtyMinFor(item.ProductId)"
+                                           step="@QtyStepFor(item.ProductId)"
+                                           title="@QtyUnitFor(item.ProductId)"
+                                           aria-label="@L.T("salesorderedit.col.qty")"
+                                           aria-invalid="@(IsInsufficientStock(item) ? "true" : null)"
+                                           @bind="item.Quantity"
+                                           @bind:after="RecalculateTotals" />
+                                    @if (IsInsufficientStock(item))
+                                    {
+                                        <div class="salesorderedit__inline-error" role="alert">
+                                            @string.Format(L.T("salesorderedit.stock.insufficient"), GetWarehouseStock(item.ProductId).Qty())
+                                        </div>
+                                    }
+                                </Template>
+                            </Column>
+                            <Column TItem="CreateSalesOrderItemDto" Title="@L.T("salesorderedit.col.unitPrice")" Width="130px" Align="right">
+                                <Template Context="item">
+                                    <input type="number"
+                                           class="gs-input gs-input--compact"
+                                           inputmode="decimal"
+                                           step="0.01"
+                                           min="0"
+                                           aria-label="@L.T("salesorderedit.col.unitPrice")"
+                                           @bind="item.UnitPrice"
+                                           @bind:after="RecalculateTotals" />
+                                </Template>
+                            </Column>
+                            <Column TItem="CreateSalesOrderItemDto" Title="@L.T("salesorderedit.col.vatRate")" Width="90px" Align="right">
+                                <Template Context="item">
+                                    <select class="gs-input gs-input--compact"
+                                            aria-label="@L.T("salesorderedit.col.vatRate")"
+                                            @bind="item.VatRate" @bind:culture="System.Globalization.CultureInfo.InvariantCulture"
+                                            @bind:after="RecalculateTotals">
+                                        @foreach (var vat in VatOptions)
+                                        {
+                                            <option value="@vat.Rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">@vat.Label</option>
+                                        }
+                                    </select>
+                                </Template>
+                            </Column>
+                            <Column TItem="CreateSalesOrderItemDto" Title="@L.T("salesorderedit.col.discountRate")" Width="90px" Align="right" Hide="lg">
+                                <Template Context="item">
+                                    <input type="number"
+                                           class="gs-input gs-input--compact"
+                                           inputmode="decimal"
+                                           step="0.01"
+                                           min="0"
+                                           max="100"
+                                           aria-label="@L.T("salesorderedit.col.discountRate")"
+                                           @bind="item.DiscountRate"
+                                           @bind:after="RecalculateTotals" />
+                                </Template>
+                            </Column>
+                            <Column TItem="CreateSalesOrderItemDto" Title="@L.T("salesorderedit.col.lineTotal")" Width="120px" Align="right">
+                                <Template Context="item">
+                                    <strong class="salesorderedit__cell-numeric salesorderedit__cell-numeric--strong">@L.FormatCurrency(CalculateLineTotal(item))</strong>
+                                </Template>
+                            </Column>
+                            <Column TItem="CreateSalesOrderItemDto" Title="" Width="48px" Align="center">
+                                <Template Context="item">
+                                    @{ var rIdx = model.Items.IndexOf(item); }
+                                    <Button Variant="ghost"
+                                            Size="sm"
+                                            OnClick="() => RemoveItem(rIdx)"
+                                            Disabled="@(model.Items.Count <= 1)"
+                                            AriaLabel="@L.T("salesorderedit.actions.removeLine")"
+                                            Tooltip="@L.T("salesorderedit.actions.removeLine")">
+                                        <TrashIcon Size="14" />
+                                    </Button>
+                                </Template>
+                            </Column>
+                        </Columns>
+                        <MobileCardTemplate Context="item">
+                            @{ var mIdx = model.Items.IndexOf(item); }
+                            <div class="salesorderedit__create-mc">
+                                <div class="salesorderedit__create-mc-header">
+                                    <strong>#@(mIdx + 1)</strong>
+                                    <Button Variant="ghost"
+                                            Size="sm"
+                                            OnClick="() => RemoveItem(mIdx)"
+                                            Disabled="@(model.Items.Count <= 1)"
+                                            AriaLabel="@L.T("salesorderedit.actions.removeLine")"
+                                            Tooltip="@L.T("salesorderedit.actions.removeLine")">
+                                        <TrashIcon Size="14" />
+                                    </Button>
+                                </div>
+                                <div class="salesorderedit__create-mc-body">
+                                    <SearchableSelect TItem="ProductDto"
+                                                      Items="products"
+                                                      SearchItems="SearchProductsAsync"
+                                                      SelectedItem="GetSelectedProduct(mIdx)"
+                                                      SelectedItemChanged="p => OnProductSelectedAsync(mIdx, p)"
+                                                      DisplayText="@(p => $"{p.Code} - {p.Name} ({L.FormatCurrency(p.UnitPrice)})")"
+                                                      ItemValue="@(p => p.Id)"
+                                                      Placeholder="@L.T("salesorderedit.product.searchPlaceholder")">
+                                        <ItemTemplate Context="prod">
+                                            <div class="salesorderedit__product-option">
+                                                <span class="salesorderedit__product-option-code">@prod.Code</span>
+                                                <span class="salesorderedit__product-option-name">@prod.Name</span>
+                                                <span class="salesorderedit__product-option-stock">@L.T("salesorderedit.product.stockLabel"): @GetDisplayStock(prod)</span>
+                                                <span class="salesorderedit__product-option-price">@L.FormatCurrency(prod.UnitPrice)</span>
+                                            </div>
+                                        </ItemTemplate>
+                                    </SearchableSelect>
+
+                                    <label class="salesorderedit__mc-field-label">@L.T("salesorderedit.col.qty")</label>
+                                    <input type="number"
+                                           class="gs-input @(IsInsufficientStock(item) ? "salesorderedit__qty-input--invalid" : "")"
+                                           inputmode="@QtyInputModeFor(item.ProductId)"
+                                           min="@QtyMinFor(item.ProductId)"
+                                           step="@QtyStepFor(item.ProductId)"
+                                           title="@QtyUnitFor(item.ProductId)"
+                                           aria-label="@L.T("salesorderedit.col.qty")"
+                                           aria-invalid="@(IsInsufficientStock(item) ? "true" : null)"
+                                           @bind="item.Quantity"
+                                           @bind:after="RecalculateTotals" />
+                                    @if (IsInsufficientStock(item))
+                                    {
+                                        <div class="salesorderedit__inline-error" role="alert">
+                                            @string.Format(L.T("salesorderedit.stock.insufficient"), GetWarehouseStock(item.ProductId).Qty())
+                                        </div>
+                                    }
+
+                                    <label class="salesorderedit__mc-field-label">@L.T("salesorderedit.col.unitPrice")</label>
+                                    <input type="number"
+                                           class="gs-input"
+                                           inputmode="decimal"
+                                           step="0.01"
+                                           min="0"
+                                           aria-label="@L.T("salesorderedit.col.unitPrice")"
+                                           @bind="item.UnitPrice"
+                                           @bind:after="RecalculateTotals" />
+
+                                    <label class="salesorderedit__mc-field-label">@L.T("salesorderedit.col.vatRate")</label>
+                                    <select class="gs-input"
+                                            aria-label="@L.T("salesorderedit.col.vatRate")"
+                                            @bind="item.VatRate" @bind:culture="System.Globalization.CultureInfo.InvariantCulture"
+                                            @bind:after="RecalculateTotals">
+                                        @foreach (var vat in VatOptions)
+                                        {
+                                            <option value="@vat.Rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">@vat.Label</option>
+                                        }
+                                    </select>
+
+                                    <label class="salesorderedit__mc-field-label">@L.T("salesorderedit.col.discountRate")</label>
+                                    <input type="number"
+                                           class="gs-input"
+                                           inputmode="decimal"
+                                           step="0.01"
+                                           min="0"
+                                           max="100"
+                                           aria-label="@L.T("salesorderedit.col.discountRate")"
+                                           @bind="item.DiscountRate"
+                                           @bind:after="RecalculateTotals" />
+
+                                    @if (item.ProductId > 0 && model.WarehouseId.HasValue)
+                                    {
+                                        <div class="salesorderedit__mc-row">
+                                            <span class="salesorderedit__mc-label">@L.T("salesorderedit.stock.available")</span>
+                                            <span class="@(IsInsufficientStock(item) ? "salesorderedit__cell-numeric salesorderedit__cell-numeric--danger" : "salesorderedit__cell-numeric")">
+                                                @GetWarehouseStock(item.ProductId).Qty()@(GetPendingDraft(item.ProductId) > 0 ? $" · {L.T("salesorderedit.product.pendingLabel")}: {GetPendingDraft(item.ProductId).Qty()}" : "")
+                                            </span>
+                                        </div>
+                                    }
+                                    <div class="salesorderedit__mc-row salesorderedit__mc-row--total">
+                                        <span class="salesorderedit__mc-label">@L.T("salesorderedit.col.lineTotal")</span>
+                                        <strong class="salesorderedit__cell-numeric salesorderedit__cell-numeric--strong">@L.FormatCurrency(CalculateLineTotal(item))</strong>
+                                    </div>
+                                </div>
+                            </div>
+                        </MobileCardTemplate>
+                    </ResponsiveTable>
+                    <div class="salesorderedit__items-footer">
+                        <Button Variant="ghost"
+                                Type="button"
+                                OnClick="AddItem"
+                                CssClass="salesorderedit__add-item-btn">
+                            @L.T("salesorderedit.actions.addLine")
+                        </Button>
+                    </div>
+                </DashboardCard>
+
+                <DashboardCard Title="@L.T("salesorderedit.section.totals.refined")">
+                    <div class="salesorderedit__totals">
+                        <div class="salesorderedit__totals-box">
+                            <div class="salesorderedit__total-row">
+                                <span>@L.T("salesorderedit.totals.subtotal")</span>
+                                <span class="salesorderedit__cell-numeric">@L.FormatCurrency(subTotal)</span>
+                            </div>
+                            <div class="salesorderedit__total-row">
+                                <span>@L.T("salesorderedit.totals.vat")</span>
+                                <span class="salesorderedit__cell-numeric">@L.FormatCurrency(vatTotal)</span>
+                            </div>
+                            <div class="salesorderedit__total-row salesorderedit__total-row--grand">
+                                <span>@L.T("salesorderedit.totals.grand")</span>
+                                <span class="salesorderedit__cell-numeric">@L.FormatCurrency(grandTotal)</span>
+                            </div>
+                        </div>
+                    </div>
+                </DashboardCard>
+
+                @if (_hasInsufficientStock)
+                {
+                    <AlertBox Variant="warning"
+                              Message="@L.T("salesorderedit.stock.blockSubmit")"
+                              CssClass="salesorderedit__alert" />
+                }
+
+                <div class="salesorderedit__form-actions" role="group" aria-label="@L.T("salesorderedit.section.general")">
+                    <Button Variant="ghost"
+                            Type="button"
+                            OnClick="HandleCancel"
+                            CssClass="salesorderedit__form-actions-cancel">
+                        @L.T("common.cancel")
+                    </Button>
+                    <Button Variant="primary"
+                            Type="submit"
+                            Loading="@saving"
+                            Disabled="@(_hasInsufficientStock || !canCreateSalesOrders)"
+                            CssClass="salesorderedit__form-actions-submit">
+                        @L.T("salesorderedit.actions.create")
+                    </Button>
+                </div>
+            </div>
+        </EditForm>
+    }
+</PageShell>
+
+<ConfirmDialog @ref="_newCustomerConfirm"
+               Title="@L.T("salesorderedit.confirm.newCustomer.title")"
+               Message="@L.T("salesorderedit.confirm.newCustomer.message")"
+               ConfirmText="@L.T("salesorderedit.confirm.newCustomer.confirm")"
+               CancelText="@L.T("common.cancel")">
+    <Details>
+        <div class="salesorderedit__confirm-row">
+            <span>@L.T("salesorderedit.confirm.newCustomer.detailLabel"):</span>
+            <strong>@manualCustomerName</strong>
+        </div>
+        <div class="salesorderedit__confirm-row">
+            <span>@L.T("salesorderedit.summary.itemCount"):</span>
+            <strong>@model.Items.Count(i => i.ProductId > 0)</strong>
+        </div>
+        <div class="salesorderedit__confirm-row salesorderedit__confirm-row--total">
+            <span>@L.T("salesorderedit.totals.grand"):</span>
+            <span>@L.FormatCurrency(grandTotal)</span>
+        </div>
+    </Details>
+</ConfirmDialog>
+
+<ConfirmDialog @ref="_dirtyConfirm"
+               Variant="danger"
+               Title="@L.T("salesorderedit.dirty.title")"
+               Message="@L.T("salesorderedit.dirty.message")"
+               ConfirmText="@L.T("salesorderedit.dirty.discard")"
+               CancelText="@L.T("salesorderedit.dirty.stay")" />
+
+@code {
+
+    // FON-18: miktar alanı ürünün birimine göre (adet: adım 1, metre: 0,01). Ürün listede yoksa
+    // tarayıcı geçerli bir ondalığı reddetmesin diye adım serbest; kural sunucuda da uygulanır.
+    private ProductDto? UnitProductFor(int productId) => products.FirstOrDefault(p => p.Id == productId);
+    private string QtyStepFor(int productId) =>
+        UnitProductFor(productId) is { } p ? Quantities.Step(p.UnitDecimals) : "any";
+    private string QtyMinFor(int productId) =>
+        UnitProductFor(productId) is { } p ? Quantities.Step(p.UnitDecimals) : "0";
+    private string QtyInputModeFor(int productId) => (UnitProductFor(productId)?.UnitDecimals ?? 0) > 0 ? "decimal" : "numeric";
+    private string QtyUnitFor(int productId) => UnitProductFor(productId)?.UnitName ?? string.Empty;
+    [Parameter] public int? Id { get; set; }
+
+    private CreateSalesOrderDto model = new() { Items = new() { new CreateSalesOrderItemDto { VatRate = VatRates.Default, Quantity = 1 } } };
+    private SalesOrderDto? order;
+    private List<CustomerDto> customers = [];
+    private CustomerDto? selectedCustomer;
+    private List<ProductDto> products = [];
+    private Dictionary<int, ProductDto?> selectedProducts = new();
+    private List<WarehouseDto>? warehouses;
+    private WarehouseDto? selectedWarehouse;
+    private bool isView => Id.HasValue;
+    private bool loading = true;
+    private bool saving;
+    private bool useManualCustomer;
+    private bool canCreateSalesOrders = true;
+    private string? errorMessage;
+    private string? manualCustomerName;
+    private readonly Dictionary<(int ProductId, int WarehouseId), decimal> warehouseStockCache = new();
+    private readonly Dictionary<(int ProductId, int WarehouseId), decimal> pendingDraftStockCache = new();
+    private decimal subTotal, vatTotal, grandTotal;
+    private bool _hasInsufficientStock;
+    private bool fulfillmentUpdating;
+    private string? fulfillmentError;
+    private bool canViewSalesOrderPricing = true;
+    private bool canManageSalesOrderFulfillment;
+    /// <summary>Kıdemli Satış: kargo bölümünü görür, adım güncelleyemez.</summary>
+    private bool canInteractFulfillment;
+
+    private ConfirmDialog? _newCustomerConfirm;
+    private ConfirmDialog? _dirtyConfirm;
+
+    private List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+
+    // ---------------- VAT options (canonical, single source of truth) ----------------
+    // ÜRN-04: oranlar işletme ayarlarından (önceden %8 ve %18 de sunuluyordu; sunucu FON-05'ten beri reddediyor).
+    private record VatOption(decimal Rate, string Label);
+    private static IEnumerable<VatOption> VatOptions =>
+        VatRates.Allowed.Select(rate => new VatOption(rate, "%" + rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)));
+
+    // ---------------- Fulfillment steps ----------------
+    private record FulfillmentStep(int Value, string Icon, string LabelKey);
+    private static readonly FulfillmentStep[] fulfillmentSteps =
+    {
+        new(1, "📦", "salesorderedit.stepper.preparing"),
+        new(2, "📋", "salesorderedit.stepper.packed"),
+        new(3, "🚚", "salesorderedit.stepper.shipped"),
+        new(4, "✅", "salesorderedit.stepper.delivered")
+    };
+
+    // ---------------- Computed page-shell strings ----------------
+    private string PageTitleText => isView
+        ? (order != null ? $"{L.T("salesorderedit.title.view")} - {order.OrderNumber}" : L.T("salesorderedit.title.view"))
+        : L.T("salesorderedit.title.create");
+
+    private string PageHeaderTitle => isView
+        ? (order != null ? $"#{order.OrderNumber}" : L.T("salesorderedit.title.view"))
+        : L.T("salesorderedit.title.create");
+
+    private string? PageHeaderSubtitle => isView
+        ? order?.CustomerName
+        : L.T("salesorderedit.subtitle.create");
+
+    private RenderFragment _headerActions => @<text>
+        <div class="salesorderedit__header-actions">
+            @if (isView && order != null)
+            {
+                <span class="gs-badge salesorderedit__status-badge"
+                      aria-label="@($"{L.T("salesorderedit.field.status")}: {order.StatusText}")">
+                    @order.StatusText
+                </span>
+            }
+            <Button Variant="ghost" Type="button" OnClick="HandleBack">
+                <span aria-hidden="true">←</span> @L.T("salesorderedit.actions.back")
+            </Button>
+        </div>
+    </text>;
+
+    private bool IsDirty =>
+        !isView && (
+            model.CustomerId > 0
+            || !string.IsNullOrWhiteSpace(manualCustomerName)
+            || model.WarehouseId.HasValue
+            || !string.IsNullOrWhiteSpace(model.Notes)
+            || !string.IsNullOrWhiteSpace(model.DeliveryAddress)
+            || model.Items.Any(i => i.ProductId > 0)
+        );
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        canCreateSalesOrders = PermissionService.HasPermission(p => p.CanCreateSalesOrders);
+        canViewSalesOrderPricing = PermissionService.HasPermission(p => p.CanViewSalesOrderPricing);
+        canManageSalesOrderFulfillment = PermissionService.HasPermission(p => p.CanManageSalesOrderFulfillment);
+
+        var auth = await AuthState.GetAuthenticationStateAsync();
+        var u = auth.User;
+        if (u.Identity?.IsAuthenticated == true)
+        {
+            if (u.IsInRole(Roles.Warehouse) || u.IsInRole(Roles.SeniorWarehouse))
+                canViewSalesOrderPricing = false;
+
+            // Kıdemli Satış: fulfillment salt okunur (Admin hariç)
+            var seniorSalesReadOnly = u.IsInRole(Roles.SeniorSales) && !u.IsInRole(Roles.Admin);
+            canInteractFulfillment = canManageSalesOrderFulfillment && !seniorSalesReadOnly;
+        }
+        else
+        {
+            canInteractFulfillment = canManageSalesOrderFulfillment;
+        }
+
+        if (!isView && !canCreateSalesOrders)
+        {
+            errorMessage = L.T("salesorderedit.error.permission");
+            loading = false;
+            BuildBreadcrumbs();
+            return;
+        }
+
+        try
+        {
+            if (isView)
+        {
+            order = await ApiService.GetSalesOrderByIdAsync(Id!.Value);
+                if (order == null)
+                {
+                    errorMessage = L.T("salesorderedit.error.load");
+                }
+        }
+        else
+        {
+            warehouses = (await ApiService.GetWarehousesAsync())?.ToList();
+
+                // Smart default: when only one warehouse exists, pre-select it so
+                // the user can skip the obvious step. With multiple warehouses we
+                // intentionally leave the choice empty.
+                if (warehouses != null && warehouses.Count == 1)
+                {
+                    await OnWarehouseSelected(warehouses[0]);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "salesorderedit.load", L.T("salesorderedit.error.load"));
+        }
+
+        loading = false;
+        BuildBreadcrumbs();
+    }
+
+    private void BuildBreadcrumbs()
+    {
+        var lastCrumb = isView
+            ? (order != null ? $"#{order.OrderNumber}" : L.T("salesorderedit.title.view"))
+            : L.T("salesorderedit.crumb.new");
+
+        _crumbs = new List<Breadcrumb.BreadcrumbItem>
+        {
+            new(L.T("salesorderedit.crumb.home"), "/"),
+            new(L.T("salesorderedit.crumb.salesOrders"), "/sales-orders"),
+            new(lastCrumb)
+        };
+    }
+
+    // ---------------- Customer fallback ----------------
+    private async Task<IEnumerable<CustomerDto>> SearchCustomersAsync(
+        string term,
+        CancellationToken cancellationToken)
+        => await ApiService.SearchCustomersAsync(term, 30, cancellationToken);
+
+    private async Task<IEnumerable<ProductDto>> SearchProductsAsync(
+        string term,
+        CancellationToken cancellationToken)
+        => await ApiService.SearchProductsAsync(term, 30, cancellationToken);
+
+    private void EnableManualCustomer()
+    {
+        useManualCustomer = true;
+        selectedCustomer = null;
+        model.CustomerId = 0;
+    }
+
+    private void DisableManualCustomer()
+    {
+        useManualCustomer = false;
+        manualCustomerName = null;
+    }
+
+    private void OnCustomerSelected(CustomerDto? customer)
+    {
+        selectedCustomer = customer;
+        model.CustomerId = customer?.Id ?? 0;
+        if (customer != null)
+        {
+            manualCustomerName = null;
+            useManualCustomer = false;
+            var parts = new[] { customer.Address, customer.District, customer.City }
+                .Where(s => !string.IsNullOrWhiteSpace(s));
+            model.DeliveryAddress = string.Join(", ", parts);
+        }
+    }
+
+    // ---------------- Warehouse selection ----------------
+    private async Task OnWarehouseSelected(WarehouseDto? warehouse)
+    {
+        selectedWarehouse = warehouse;
+        model.WarehouseId = warehouse?.Id;
+        ClearWarehouseStockCaches();
+        await WarmWarehouseStockCacheAsync();
+        await RefreshWarehouseStocksAsync();
+        RecalculateTotals();
+        StateHasChanged();
+    }
+
+    // ---------------- Items ----------------
+    private ProductDto? GetSelectedProduct(int idx)
+    {
+        if (idx < 0 || idx >= model.Items.Count) return null;
+        selectedProducts.TryGetValue(idx, out var p);
+        return p;
+    }
+
+    private async Task OnProductSelectedAsync(int idx, ProductDto? product)
+    {
+        if (idx < 0 || idx >= model.Items.Count) return;
+        selectedProducts[idx] = product;
+        if (product != null)
+        {
+            model.Items[idx].ProductId = product.Id;
+            model.Items[idx].UnitPrice = product.UnitPrice;
+        }
+        else
+        {
+            model.Items[idx].ProductId = 0;
+            model.Items[idx].UnitPrice = 0;
+        }
+        if (product != null && model.WarehouseId.HasValue)
+        {
+            var k = (product.Id, model.WarehouseId.Value);
+            warehouseStockCache.Remove(k);
+            pendingDraftStockCache.Remove(k);
+        }
+        await RefreshWarehouseStocksAsync();
+        RecalculateTotals();
+    }
+
+    private void AddItem()
+    {
+        model.Items.Add(new CreateSalesOrderItemDto { VatRate = VatRates.Default, Quantity = 1 });
+        RecalculateTotals();
+    }
+
+    private void RemoveItem(int idx)
+    {
+        if (model.Items.Count <= 1 || idx < 0 || idx >= model.Items.Count) return;
+            model.Items.RemoveAt(idx);
+            selectedProducts.Remove(idx);
+
+        // Re-index selectedProducts after removal
+            var updated = new Dictionary<int, ProductDto?>();
+            foreach (var kvp in selectedProducts)
+                updated[kvp.Key > idx ? kvp.Key - 1 : kvp.Key] = kvp.Value;
+            selectedProducts = updated;
+
+            RecalculateTotals();
+    }
+
+    // ---------------- Totals & validation ----------------
+    private void RecalculateTotals()
+    {
+        subTotal = model.Items.Sum(i => i.Quantity * i.UnitPrice);
+        var discountTotal = model.Items.Sum(i => i.Quantity * i.UnitPrice * (i.DiscountRate / 100m));
+        vatTotal = model.Items.Sum(i =>
+            (i.Quantity * i.UnitPrice - i.Quantity * i.UnitPrice * (i.DiscountRate / 100m)) * (i.VatRate / 100m));
+        grandTotal = subTotal - discountTotal + vatTotal;
+        _hasInsufficientStock = HasInsufficientStock();
+    }
+
+    private decimal CalculateLineTotal(CreateSalesOrderItemDto item)
+    {
+        var baseAmt = item.Quantity * item.UnitPrice;
+        var disc = baseAmt * (item.DiscountRate / 100m);
+        var vat = (baseAmt - disc) * (item.VatRate / 100m);
+        return baseAmt - disc + vat;
+    }
+
+    private bool IsInsufficientStock(CreateSalesOrderItemDto item)
+        => item.ProductId > 0 && model.WarehouseId.HasValue && item.Quantity > GetWarehouseStock(item.ProductId);
+
+    private bool HasInsufficientStock()
+        => model.Items.Any(i => i.ProductId > 0 && IsInsufficientStock(i));
+
+    // ---------------- Stock cache ----------------
+    private void ClearWarehouseStockCaches()
+    {
+        warehouseStockCache.Clear();
+        pendingDraftStockCache.Clear();
+    }
+
+    private async Task WarmWarehouseStockCacheAsync()
+    {
+        if (!model.WarehouseId.HasValue || products == null || products.Count == 0) return;
+
+        var warehouseId = model.WarehouseId.Value;
+        var productIds = products
+            .Select(p => p.Id)
+            .Where(productId => !warehouseStockCache.ContainsKey((productId, warehouseId)))
+            .ToList();
+
+        if (productIds.Count == 0) return;
+
+        var tasks = productIds.Select(async productId =>
+        {
+            var stockLevels = await ApiService.GetProductStockLevelsAsync(productId);
+            var row = stockLevels.FirstOrDefault(s => s.WarehouseId == warehouseId);
+            warehouseStockCache[(productId, warehouseId)] = row?.EffectiveAvailableQuantity ?? 0;
+            pendingDraftStockCache[(productId, warehouseId)] = row?.PendingDraftQuantity ?? 0;
+        });
+
+        await Task.WhenAll(tasks);
+    }
+
+    private async Task RefreshWarehouseStocksAsync(bool reloadAll = false)
+    {
+        if (!model.WarehouseId.HasValue) return;
+
+        var warehouseId = model.WarehouseId.Value;
+        foreach (var productId in model.Items.Where(i => i.ProductId > 0).Select(i => i.ProductId).Distinct())
+        {
+            var key = (productId, warehouseId);
+            if (!reloadAll && warehouseStockCache.ContainsKey(key)) continue;
+
+            var stockLevels = await ApiService.GetProductStockLevelsAsync(productId);
+            var row = stockLevels.FirstOrDefault(s => s.WarehouseId == warehouseId);
+            warehouseStockCache[key] = row?.EffectiveAvailableQuantity ?? 0;
+            pendingDraftStockCache[key] = row?.PendingDraftQuantity ?? 0;
+        }
+    }
+
+    private decimal GetWarehouseStock(int productId)
+    {
+        if (!model.WarehouseId.HasValue || productId <= 0) return 0;
+        var key = (productId, model.WarehouseId.Value);
+        return warehouseStockCache.TryGetValue(key, out var qty) ? qty : 0;
+    }
+
+    private decimal GetPendingDraft(int productId)
+    {
+        if (!model.WarehouseId.HasValue || productId <= 0) return 0;
+        var key = (productId, model.WarehouseId.Value);
+        return pendingDraftStockCache.TryGetValue(key, out var p) ? p : 0;
+    }
+
+    private string GetDisplayStock(ProductDto product)
+    {
+        if (!model.WarehouseId.HasValue) return product.StockQuantity.ToString();
+        var key = (product.Id, model.WarehouseId.Value);
+        if (!warehouseStockCache.TryGetValue(key, out var eff))
+            return product.StockQuantity.ToString();
+        var pending = pendingDraftStockCache.TryGetValue(key, out var pd) ? pd : 0;
+        return pending > 0 ? $"{eff} (Askıda: {pending})" : eff.ToString();
+    }
+
+    // ---------------- Submit ----------------
+    private async Task HandleSubmit()
+    {
+        if (!canCreateSalesOrders || saving) return;
+
+        // Pre-flight validation (custom rules not covered by DataAnnotations alone)
+        var hasCustomer = model.CustomerId > 0 || !string.IsNullOrWhiteSpace(manualCustomerName);
+        if (!hasCustomer)
+        {
+            errorMessage = L.T("salesorderedit.error.customerRequired");
+            return;
+        }
+        if (!model.WarehouseId.HasValue)
+        {
+            errorMessage = L.T("salesorderedit.error.warehouseRequired");
+            return;
+        }
+        if (!model.Items.Any(i => i.ProductId > 0))
+        {
+            errorMessage = L.T("salesorderedit.error.itemsRequired");
+            return;
+        }
+
+        // Refresh stock and re-check (defence in depth — caches may be stale)
+        await RefreshWarehouseStocksAsync(reloadAll: true);
+        RecalculateTotals();
+        if (_hasInsufficientStock)
+        {
+            errorMessage = L.T("salesorderedit.stock.blockSubmit");
+            return;
+        }
+
+        // If creating a brand-new customer, confirm first
+        if (model.CustomerId == 0 && !string.IsNullOrWhiteSpace(manualCustomerName))
+        {
+            var ok = _newCustomerConfirm is not null && await _newCustomerConfirm.ShowAsync();
+            if (!ok) return;
+        }
+
+        errorMessage = null;
+        saving = true;
+        try
+        {
+            if (model.CustomerId == 0 && !string.IsNullOrWhiteSpace(manualCustomerName))
+            {
+                var newCustomer = await ApiService.CreateCustomerAsync(new CreateCustomerDto
+                {
+                    Type = 1,
+                    Name = manualCustomerName.Trim()
+                });
+                if (newCustomer == null)
+                {
+                    throw new Exception(L.T("salesorderedit.error.newCustomerCreate"));
+                }
+                model.CustomerId = newCustomer.Id;
+                selectedCustomer = newCustomer;
+            }
+
+            model.Items = model.Items.Where(i => i.ProductId > 0).ToList();
+            var result = await ApiService.CreateSalesOrderAsync(model);
+            if (result != null)
+            {
+                Toasts.Success(L.T("salesorderedit.success.create"));
+                Navigation.NavigateTo("/sales-orders");
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "salesorderedit.save", L.T("salesorderedit.error.save"));
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    // ---------------- Cancel / Back ----------------
+    private async Task HandleCancel()
+    {
+        if (IsDirty && _dirtyConfirm is not null)
+        {
+            var ok = await _dirtyConfirm.ShowAsync();
+            if (!ok) return;
+        }
+        Navigation.NavigateTo("/sales-orders");
+    }
+
+    private async Task HandleBack() => await HandleCancel();
+
+    // ---------------- Fulfillment ----------------
+    private FulfillmentStep? GetNextFulfillmentStep() => order?.FulfillmentStatus switch
+    {
+        0 => fulfillmentSteps[0],
+        1 => fulfillmentSteps[1],
+        2 => fulfillmentSteps[2],
+        3 => fulfillmentSteps[3],
+        _ => null
+    };
+
+    private async Task AdvanceFulfillmentStatus()
+    {
+        if (!canInteractFulfillment) return;
+        var next = GetNextFulfillmentStep();
+        if (order == null || next == null) return;
+
+        fulfillmentUpdating = true;
+        fulfillmentError = null;
+        try
+        {
+            await ApiService.UpdateFulfillmentStatusAsync(order.Id, next.Value);
+            order.FulfillmentStatus = next.Value;
+            order.FulfillmentStatusText = L.T(next.LabelKey);
+        }
+        catch (Exception ex)
+        {
+            fulfillmentError = UiErrors.Format(ex, L, "salesorderedit.fulfillment");
+        }
+        finally
+        {
+            fulfillmentUpdating = false;
+        }
+    }
+}

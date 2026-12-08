@@ -1,0 +1,422 @@
+@page "/products/new"
+@page "/products/edit/{Id:int}"
+@layout MainLayout
+@using System.ComponentModel.DataAnnotations
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Blazor.Components.Shared
+@using EstokDemo.Shared.Services
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+
+<PageTitle>@(IsEditMode ? L.T("productEdit.editTitle") : L.T("productEdit.newTitle")) - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@(IsEditMode ? L.T("productEdit.editTitle") : L.T("productEdit.newTitle"))"
+           Subtitle="@(IsEditMode ? L.T("productEdit.editSubtitle") : L.T("productEdit.newSubtitle"))"
+           BreadcrumbItems="@_crumbs">
+    @if (loading)
+    {
+        @* Canonical skeleton loader (replaces inline spinner block) *@
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="5" Columns="2" />
+        </DashboardCard>
+    }
+    else if (loadError != null)
+    {
+        <AlertBox Variant="danger" Dismissible="true">@loadError</AlertBox>
+    }
+    else
+    {
+        @if (errorMessage != null)
+        {
+            <AlertBox Variant="danger" Dismissible="true" CssClass="product-edit__alert">@errorMessage</AlertBox>
+        }
+
+        <EditForm Model="@formModel" OnValidSubmit="HandleSubmit" FormName="ProductForm">
+            <DataAnnotationsValidator />
+
+            <div class="product-edit__sections">
+                <DashboardCard Title="@L.T("productEdit.section.basic.refined")">
+                    <div class="gs-form-grid">
+                        <FormField Label="@L.T("productEdit.field.code")"
+                                   Required="true"
+                                   HelpText="@L.T("productEdit.help.code.refined")">
+                            <InputText @bind-Value="formModel.Code"
+                                       class="gs-input"
+                                       autocomplete="off"
+                                       maxlength="50"
+                                       placeholder="@L.T("productEdit.placeholder.code")" />
+                            <ValidationMessage For="@(() => formModel.Code)" class="gs-validation-message" />
+                        </FormField>
+
+                        <FormField Label="@L.T("productEdit.field.name")" Required="true">
+                            <InputText @bind-Value="formModel.Name"
+                                       class="gs-input"
+                                       autocomplete="off"
+                                       maxlength="200"
+                                       placeholder="@L.T("productEdit.placeholder.name")" />
+                            <ValidationMessage For="@(() => formModel.Name)" class="gs-validation-message" />
+                        </FormField>
+
+                        <FormField Label="@L.T("productEdit.field.barcode")"
+                                   HelpText="@L.T("productEdit.help.barcode.refined")"
+                                   CssClass="product-edit__full">
+                            <div class="product-edit__input-icon">
+                                <span class="product-edit__input-icon__icon" aria-hidden="true">
+                                    <BarcodeIcon Size="18" />
+                                </span>
+                                <InputText @bind-Value="formModel.Barcode"
+                                           class="gs-input product-edit__input-icon__field"
+                                           autocomplete="off"
+                                           maxlength="50"
+                                           placeholder="@L.T("productEdit.placeholder.barcode")" />
+                            </div>
+                            <ValidationMessage For="@(() => formModel.Barcode)" class="gs-validation-message" />
+                        </FormField>
+
+                        <FormField Label="@L.T("productEdit.field.category")"
+                                   Required="true"
+                                   HelpText="@L.T("productEdit.help.category")"
+                                   CssClass="product-edit__full">
+                            <InputSelect @bind-Value="formModel.CategoryId" class="gs-input gs-select">
+                                <option value="0">@L.T("productEdit.selectCategory")</option>
+                                @foreach (var category in categories)
+                                {
+                                    <option value="@category.Id">@category.Name</option>
+                                }
+                            </InputSelect>
+                            <ValidationMessage For="@(() => formModel.CategoryId)" class="gs-validation-message" />
+                        </FormField>
+                    </div>
+                </DashboardCard>
+
+                <DashboardCard Title="@L.T("productEdit.section.priceStock.refined")">
+                    <div class="gs-form-grid">
+                        <FormField Label="@L.T("productEdit.field.unitPrice")"
+                                   Required="true"
+                                   HelpText="@L.T("productEdit.help.unitPrice")">
+                            <InputNumber @bind-Value="formModel.UnitPrice"
+                                         class="gs-input"
+                                         inputmode="decimal"
+                                         autocomplete="off"
+                                         step="0.01"
+                                         min="0"
+                                         placeholder="@L.T("productEdit.placeholder.unitPrice")" />
+                            <ValidationMessage For="@(() => formModel.UnitPrice)" class="gs-validation-message" />
+                        </FormField>
+
+                        @* FON-18: ölçü birimi; stoklu ürünün birimi değiştirilemez (miktarlar yeniden yorumlanırdı). *@
+                        <FormField Label="@L.T("productEdit.field.unit")"
+                                   HelpText="@(UnitLocked ? L.T("productEdit.help.unitLocked") : L.T("productEdit.help.unit"))">
+                            <select class="gs-select" @bind="formModel.UnitId" disabled="@UnitLocked">
+                                @foreach (var unit in units)
+                                {
+                                    <option value="@unit.Id">@($"{unit.Name} ({unit.Symbol})")</option>
+                                }
+                            </select>
+                        </FormField>
+
+                        <FormField Label="@L.T("productEdit.field.minStock")"
+                                   Required="true"
+                                   HelpText="@L.T("productEdit.help.minStock.refined")">
+                            <InputNumber @bind-Value="formModel.MinStockLevel"
+                                         class="gs-input"
+                                         inputmode="@(SelectedUnitDecimals > 0 ? "decimal" : "numeric")"
+                                         autocomplete="off"
+                                         step="@Quantities.Step(SelectedUnitDecimals)"
+                                         min="0"
+                                         placeholder="@L.T("productEdit.placeholder.minStock")" />
+                            <ValidationMessage For="@(() => formModel.MinStockLevel)" class="gs-validation-message" />
+                        </FormField>
+                    </div>
+                </DashboardCard>
+
+                <DashboardCard Title="@L.T("productEdit.section.description.refined")">
+                    <FormField Label="@L.T("productEdit.field.description")"
+                               HelpText="@L.T("productEdit.help.description")">
+                        <InputTextArea @bind-Value="formModel.Description"
+                                       class="gs-input gs-textarea"
+                                       rows="4"
+                                       maxlength="500"
+                                       placeholder="@L.T("productEdit.placeholder.description")" />
+                        <ValidationMessage For="@(() => formModel.Description)" class="gs-validation-message" />
+                    </FormField>
+
+                    @* Audit High #7: "Aktif" kutusu kaldırıldı — kazara pasifleştirme/veri
+                       kaybını önlemek için aktiflik düzenlemeden ayrıldı. Pasifleştirme yalnızca
+                       listedeki "Sil" (onaylı, CanDeleteProducts) aksiyonuyla yapılır. *@
+                </DashboardCard>
+            </div>
+
+            <div class="gs-form-actions product-edit__actions">
+                <Button Type="button" Variant="outline" OnClick="HandleCancel">
+                    @L.T("common.cancel")
+                </Button>
+                <Button Type="submit" Variant="primary" Loading="@saving">
+                    <IconLeft><SaveIcon Size="18" /></IconLeft>
+                    <ChildContent>@(IsEditMode ? L.T("productEdit.submit.update") : L.T("productEdit.submit.create"))</ChildContent>
+                </Button>
+            </div>
+        </EditForm>
+    }
+</PageShell>
+
+<ConfirmDialog @ref="_dirtyConfirm" Variant="danger" />
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private bool IsEditMode => Id > 0;
+
+    private ProductFormModel formModel = new();
+    private ProductFormSnapshot _initialState = ProductFormSnapshot.Empty;
+    private List<CategoryDto> categories = new();
+    private List<UnitOfMeasureDto> units = new();
+    private decimal _stockQuantity;
+    private bool UnitLocked => IsEditMode && _stockQuantity != 0;
+    private int SelectedUnitDecimals => units.FirstOrDefault(u => u.Id == formModel.UnitId)?.DecimalPlaces ?? 0;
+    private List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+
+    private bool loading = true;
+    private bool saving;
+    private string? errorMessage;
+    // FON-15: formun açıldığı andaki katalog sürümü; arada başkası düzenlediyse API 409 döner.
+    private int? _catalogVersion;
+    private string? loadError;
+    private ConfirmDialog? _dirtyConfirm;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Hydrate the permission cache before consulting HasPermission. Without
+        // this the first navigation to /products/new (cold permission cache)
+        // resolves to false and triggers a redirect loop for users who DO have
+        // the permission. PermissionService.InitializeAsync is idempotent.
+        await PermissionService.InitializeAsync();
+
+        if (!PermissionService.HasPermission(p => p.CanEditProducts))
+        {
+            Navigation.NavigateTo("/products", forceLoad: false);
+            return;
+        }
+
+        BuildCrumbs();
+
+        await LoadCategoriesAsync();
+
+        if (IsEditMode)
+        {
+            await LoadProductAsync();
+        }
+        else
+        {
+            // Defaults for create mode.
+            formModel.IsActive = true;
+            loading = false;
+        }
+
+        _initialState = ProductFormSnapshot.From(formModel);
+    }
+
+    private void BuildCrumbs()
+    {
+        _crumbs = new List<Breadcrumb.BreadcrumbItem>
+        {
+            new(L.T("productEdit.crumb.home"), "/"),
+            new(L.T("productEdit.crumb.products"), "/products"),
+            new(IsEditMode ? L.T("productEdit.crumb.edit") : L.T("productEdit.crumb.new"))
+        };
+    }
+
+    private async Task LoadCategoriesAsync()
+    {
+        try
+        {
+            categories = await ApiService.GetCategoriesAsync();
+            units = await ApiService.GetUnitsAsync();
+        }
+        catch (Exception ex)
+        {
+            loadError = UiErrors.Format(ex, L, "productedit.categories", L.T("productEdit.categoryError"));
+        }
+    }
+
+    private async Task LoadProductAsync()
+    {
+        try
+        {
+            loading = true;
+            var dto = await ApiService.GetProductAsync(Id);
+            if (dto != null)
+            {
+                formModel.Code = dto.Code;
+                formModel.Name = dto.Name;
+                formModel.Description = dto.Description;
+                formModel.Barcode = dto.Barcode;
+                formModel.CategoryId = dto.CategoryId;
+                formModel.UnitPrice = dto.UnitPrice;
+                formModel.MinStockLevel = dto.MinStockLevel;
+                formModel.UnitId = dto.UnitId;
+                _stockQuantity = dto.StockQuantity;
+                formModel.IsActive = dto.IsActive;
+                _catalogVersion = dto.CatalogVersion;
+            }
+        }
+        catch (Exception ex)
+        {
+            loadError = UiErrors.Format(ex, L, "productedit.load", L.T("productEdit.loadError"));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        if (saving) return;
+
+        try
+        {
+            saving = true;
+            errorMessage = null;
+
+            if (formModel.UnitPrice < 0m || formModel.UnitPrice > 999999999.99m)
+            {
+                errorMessage = "Birim fiyat 0 ile 999.999.999,99 arasında olmalıdır.";
+                return;
+            }
+
+            if (IsEditMode)
+            {
+                var updateDto = new UpdateProductDto
+                {
+                    Code = formModel.Code,
+                    Name = formModel.Name,
+                    Description = formModel.Description,
+                    Barcode = formModel.Barcode,
+                    CategoryId = formModel.CategoryId,
+                    UnitPrice = formModel.UnitPrice,
+                    MinStockLevel = formModel.MinStockLevel,
+                    UnitId = formModel.UnitId,
+                    CatalogVersion = _catalogVersion
+                };
+                await ApiService.UpdateProductAsync(Id, updateDto);
+                Toasts.Success(L.T("productEdit.success.update"));
+            }
+            else
+            {
+                var createDto = new CreateProductDto
+                {
+                    Code = formModel.Code,
+                    Name = formModel.Name,
+                    Description = formModel.Description,
+                    Barcode = formModel.Barcode,
+                    CategoryId = formModel.CategoryId,
+                    UnitPrice = formModel.UnitPrice,
+                    MinStockLevel = formModel.MinStockLevel,
+                    UnitId = formModel.UnitId
+                };
+                await ApiService.CreateProductAsync(createDto);
+                Toasts.Success(L.T("productEdit.success.create"));
+            }
+
+            // Reset snapshot so the dirty guard does not re-fire on navigation.
+            _initialState = ProductFormSnapshot.From(formModel);
+            Navigation.NavigateTo("/products");
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "productedit.save", L.T("productEdit.saveError"));
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        if (IsDirty() && _dirtyConfirm is not null)
+        {
+            var confirmed = await _dirtyConfirm.ShowAsync(
+                L.T("productEdit.dirty.title"),
+                L.T("productEdit.dirty.message"),
+                "danger");
+            if (!confirmed)
+            {
+                return;
+            }
+        }
+
+        Navigation.NavigateTo("/products");
+    }
+
+    private bool IsDirty()
+        => !ProductFormSnapshot.From(formModel).Equals(_initialState);
+
+    /// <summary>
+    /// Single view-model bound to one EditForm regardless of create/edit.
+    /// Validation attributes mirror CreateProductDto / UpdateProductDto so
+    /// errors render before the API call is made.
+    /// </summary>
+    public class ProductFormModel
+    {
+        [Required(ErrorMessage = "Lütfen ürün kodu (SKU) girin")]
+        [StringLength(50, ErrorMessage = "Ürün kodu en fazla 50 karakter olabilir")]
+        public string Code { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = "Lütfen ürün adını girin")]
+        [StringLength(200, ErrorMessage = "Ürün adı en fazla 200 karakter olabilir")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(500, ErrorMessage = "Açıklama en fazla 500 karakter olabilir")]
+        public string? Description { get; set; }
+
+        [StringLength(50, ErrorMessage = "Barkod en fazla 50 karakter olabilir")]
+        public string? Barcode { get; set; }
+
+        [Range(1, int.MaxValue, ErrorMessage = "Lütfen bir kategori seçin")]
+        public int CategoryId { get; set; }
+
+        public decimal UnitPrice { get; set; }
+
+        [Range(0.0, 999_999_999.0, ErrorMessage = "Minimum stok 0 veya daha büyük olmalı")]
+        public decimal MinStockLevel { get; set; }
+
+        public int UnitId { get; set; } = EstokDemo.Core.Entities.UnitOfMeasure.DefaultId;
+
+        public bool IsActive { get; set; }
+    }
+
+    /// <summary>
+    /// Immutable snapshot used for dirty-state comparison. Records-by-value
+    /// equality avoids hand-writing field-by-field diff.
+    /// </summary>
+    private record ProductFormSnapshot(
+        string Code,
+        string Name,
+        string? Description,
+        string? Barcode,
+        int CategoryId,
+        decimal UnitPrice,
+        decimal MinStockLevel,
+        int UnitId,
+        bool IsActive)
+    {
+        public static readonly ProductFormSnapshot Empty =
+            new(string.Empty, string.Empty, null, null, 0, 0m, 0, EstokDemo.Core.Entities.UnitOfMeasure.DefaultId, false);
+
+        public static ProductFormSnapshot From(ProductFormModel m) => new(
+            m.Code ?? string.Empty,
+            m.Name ?? string.Empty,
+            m.Description,
+            m.Barcode,
+            m.CategoryId,
+            m.UnitPrice,
+            m.MinStockLevel,
+            m.UnitId,
+            m.IsActive);
+    }
+}

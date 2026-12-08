@@ -1,0 +1,71 @@
+@* CSS-only bar chart component *@
+
+<div class="gs-simple-bar-chart @CssClass">
+    @if (!string.IsNullOrEmpty(Title))
+    {
+        <div class="gs-simple-bar-chart__title">@Title</div>
+    }
+    <div class="gs-simple-bar-chart__container" style="height: @(Height)px;">
+        @foreach (var (item, index) in Items.Select((item, i) => (item, i)))
+        {
+            var percentage = MaxValue > 0 ? (item.Value / MaxValue) * 100 : 0;
+            var isHighlighted = HighlightIndex == index;
+
+            <div class="@GetBarWrapperClass()"
+                 role="@(IsClickable ? "button" : null)"
+                 tabindex="@(IsClickable ? 0 : (int?)null)"
+                 aria-label="@(IsClickable ? $"{item.Label}: {item.Value:N0}" : null)"
+                 title="@($"{item.Label}: {item.Value:N0}")"
+                 @onclick="() => HandleItemClickAsync(index)"
+                 @onkeydown="e => HandleKeyDownAsync(e, index)">
+                <div class="gs-simple-bar-chart__bar @(isHighlighted ? "gs-simple-bar-chart__bar--highlighted" : "")"
+                     style="height: @percentage%;">
+                </div>
+                @if (ShowLabels)
+                {
+                    <div class="gs-simple-bar-chart__label">@item.Label</div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<BarChartItem> Items { get; set; } = new();
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public int Height { get; set; } = 200;
+    [Parameter] public bool ShowLabels { get; set; } = true;
+    [Parameter] public int? HighlightIndex { get; set; }
+    [Parameter] public string? CssClass { get; set; }
+    [Parameter] public EventCallback<int> OnItemClick { get; set; }
+
+    private bool IsClickable => OnItemClick.HasDelegate;
+
+    private double MaxValue => Items.Any() ? Items.Max(x => x.Value) : 0;
+
+    private string GetBarWrapperClass() =>
+        IsClickable
+            ? "gs-simple-bar-chart__bar-wrapper gs-simple-bar-chart__bar-wrapper--clickable"
+            : "gs-simple-bar-chart__bar-wrapper";
+
+    private async Task HandleItemClickAsync(int index)
+    {
+        if (IsClickable)
+            await OnItemClick.InvokeAsync(index);
+    }
+
+    private async Task HandleKeyDownAsync(KeyboardEventArgs e, int index)
+    {
+        if (!IsClickable) return;
+        if (e.Key is "Enter" or " ")
+        {
+            await OnItemClick.InvokeAsync(index);
+        }
+    }
+
+    public class BarChartItem
+    {
+        public string Label { get; set; } = "";
+        public double Value { get; set; }
+    }
+}

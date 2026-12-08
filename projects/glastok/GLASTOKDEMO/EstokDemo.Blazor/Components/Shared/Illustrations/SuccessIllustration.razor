@@ -1,0 +1,101 @@
+@*
+    SuccessIllustration — branded illustration for success / completion states.
+    A bold checkmark inside a yellow circle with confetti dots and sparkle marks.
+    Industrial "stamp of approval" feel.
+*@
+
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@(Size * 0.75)"
+     viewBox="0 0 240 180" fill="none"
+     class="gs-illustration gs-illustration--success @CssClass"
+     role="img"
+     aria-hidden="true">
+
+    <defs>
+        <pattern id="gs-illu-dots-success" x="0" y="0" width="10" height="10" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.6" fill="currentColor" opacity="0.10"/>
+        </pattern>
+    </defs>
+
+    <rect x="0" y="0" width="240" height="180" fill="url(#gs-illu-dots-success)"/>
+
+    @* Outer dashed ring (suggesting "verified" stamp) *@
+    <circle cx="120" cy="90" r="58"
+            stroke="currentColor" stroke-width="1.5"
+            stroke-dasharray="3 4"
+            fill="none"
+            opacity="0.4"/>
+
+    @* Mid soft glow *@
+    <circle cx="120" cy="90" r="50"
+            fill="var(--gs-primary)" fill-opacity="0.15"/>
+
+    @* Main check circle *@
+    <circle cx="120" cy="90" r="42"
+            stroke="currentColor" stroke-width="2.5"
+            fill="var(--gs-primary)" fill-opacity="0.45"/>
+
+    @* Inner shadow line for depth *@
+    <circle cx="120" cy="90" r="38"
+            stroke="currentColor" stroke-width="1"
+            fill="none"
+            opacity="0.3"
+            stroke-dasharray="2 4"/>
+
+    @* Bold checkmark *@
+    <path d="M 100 90 L 115 105 L 142 78"
+          stroke="currentColor" stroke-width="5"
+          stroke-linecap="round" stroke-linejoin="round"
+          fill="none"/>
+
+    @* Confetti — top-left *@
+    <rect x="35" y="40" width="6" height="2.5" rx="1"
+          fill="var(--gs-primary)"
+          transform="rotate(-25 38 41)"/>
+    <rect x="55" y="25" width="6" height="2.5" rx="1"
+          fill="currentColor" opacity="0.5"
+          transform="rotate(15 58 26)"/>
+    <circle cx="48" cy="60" r="2" fill="var(--gs-primary)" opacity="0.7"/>
+    <path d="M 30 75 L 35 80"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+
+    @* Confetti — top-right *@
+    <rect x="190" y="35" width="6" height="2.5" rx="1"
+          fill="var(--gs-primary)"
+          transform="rotate(40 193 36)"/>
+    <rect x="210" y="55" width="6" height="2.5" rx="1"
+          fill="currentColor" opacity="0.5"
+          transform="rotate(-30 213 56)"/>
+    <circle cx="200" cy="70" r="2" fill="var(--gs-primary)" opacity="0.7"/>
+    <path d="M 215 80 L 220 75"
+          stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+
+    @* Confetti — bottom *@
+    <rect x="55" y="135" width="6" height="2.5" rx="1"
+          fill="var(--gs-primary)"
+          transform="rotate(20 58 136)"/>
+    <circle cx="80" cy="150" r="2" fill="currentColor" opacity="0.5"/>
+    <rect x="180" y="145" width="6" height="2.5" rx="1"
+          fill="currentColor" opacity="0.5"
+          transform="rotate(-20 183 146)"/>
+    <circle cx="200" cy="135" r="2" fill="var(--gs-primary)" opacity="0.7"/>
+
+    @* Sparkle marks (4-point star) *@
+    <g opacity="0.7">
+        <path d="M 60 95 L 62 100 L 67 102 L 62 104 L 60 109 L 58 104 L 53 102 L 58 100 Z"
+              fill="var(--gs-primary)"/>
+        <path d="M 185 100 L 186.5 103.5 L 190 105 L 186.5 106.5 L 185 110 L 183.5 106.5 L 180 105 L 183.5 103.5 Z"
+              fill="var(--gs-primary)"/>
+    </g>
+
+    @* Corner registration marks *@
+    <path d="M 8 8 L 8 16 M 8 8 L 16 8"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+    <path d="M 232 172 L 232 164 M 232 172 L 224 172"
+          stroke="currentColor" stroke-width="1" opacity="0.3" stroke-linecap="round"/>
+</svg>
+
+@code {
+    [Parameter] public int Size { get; set; } = 240;
+    [Parameter] public string? CssClass { get; set; }
+}

@@ -1,0 +1,54 @@
+@using EstokDemo.Blazor.Components.Pages
+@using Microsoft.AspNetCore.Components.Authorization
+
+<Router AppAssembly="typeof(Program).Assembly">
+    <Found Context="routeData">
+        @* DefaultLayout=EmptyLayout: AuthorizeRouteView "Authorizing" / NotAuthorized dalları
+           MainLayout ile sarılıyor; login (EmptyLayout) iken MainLayout flaşı titremeye yol açıyordu. *@
+        <AuthorizeRouteView RouteData="routeData" DefaultLayout="typeof(Layout.EmptyLayout)">
+            <NotAuthorized>
+                @if (context.User.Identity?.IsAuthenticated != true)
+                {
+                    <RedirectToLogin />
+                }
+                else
+                {
+                    <LayoutView Layout="typeof(Layout.MainLayout)">
+                        <div class="gs-page">
+                            <div class="gs-card gs-p-6 gs-text-center">
+                                <h2 class="gs-header-lg gs-mb-4">Erisim Engellendi</h2>
+                                <p class="gs-text-muted">Bu sayfaya erisim yetkiniz bulunmamaktadir.</p>
+                                <a href="/" class="gs-btn gs-btn--primary gs-mt-4">Ana Sayfaya Don</a>
+                            </div>
+                        </div>
+                    </LayoutView>
+                }
+            </NotAuthorized>
+            <Authorizing>
+                <div class="gs-page gs-flex gs-justify-center gs-align-center" style="min-height: 50vh;">
+                    <div class="gs-spinner"></div>
+                </div>
+            </Authorizing>
+        </AuthorizeRouteView>
+        <FocusOnNavigate RouteData="routeData" Selector="h1" />
+    </Found>
+    <NotFound>
+        @* Bilinmeyen route — RedirectToLogin BURADAN cikarildi.
+           404 sayfasinda JS interop hazir degil ve gereksiz render cycle yaratiyordu.
+           Layoutsuz basit bir 404 mesaji + ana sayfa / login linkleri yeterli.
+           Authorize edilmis kullanicilar bu sayfada zaten oturum bilgisini kaybetmiyor;
+           anonim kullanici icin de "Sayfa bulunamadi" daha dogru bir UX. *@
+        <LayoutView Layout="typeof(Layout.EmptyLayout)">
+            <div class="gs-page gs-flex gs-justify-center gs-align-center" style="min-height: 60vh;">
+                <div class="gs-card gs-p-6 gs-text-center">
+                    <h2 class="gs-header-lg gs-mb-4">Sayfa bulunamadi</h2>
+                    <p class="gs-text-muted gs-mb-4">Aradiginiz sayfa mevcut degil veya tasinmis olabilir.</p>
+                    <div class="gs-flex gs-justify-center" style="gap: 0.75rem;">
+                        <a href="/" class="gs-btn gs-btn--primary">Ana Sayfa</a>
+                        <a href="/login" class="gs-btn gs-btn--ghost">Giris Yap</a>
+                    </div>
+                </div>
+            </div>
+        </LayoutView>
+    </NotFound>
+</Router>

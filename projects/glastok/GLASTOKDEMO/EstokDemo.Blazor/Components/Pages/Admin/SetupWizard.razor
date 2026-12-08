@@ -1,0 +1,117 @@
+@page "/admin/setup"
+@layout MainLayout
+@*  ÜRN-05: ilk kurulum sihirbazı. Adım durumları veritabanından hesaplanır (/api/setup/status);
+    her adım ilgili ekrana götürür. Yetki: yalnızca yönetici (AuthorizeView + API rolü). *@
+@using EstokDemo.Application.DTOs
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject NavigationManager Navigation
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>@L.T("setup.title") - Stok Yönetim Sistemi</PageTitle>
+
+<AuthorizeView Roles="Admin">
+    <NotAuthorized>
+        <PageShell Title="@L.T("setup.title")">
+            <DashboardCard Title="@L.T("common.error")">
+                <p class="gs-text-muted">@L.T("common.notAuthorized")</p>
+            </DashboardCard>
+        </PageShell>
+    </NotAuthorized>
+    <Authorized>
+        <PageShell Title="@L.T("setup.title")" Subtitle="@L.T("setup.subtitle")">
+            @if (status == null)
+            {
+                <DashboardCard>
+                    <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="6" Columns="2" />
+                </DashboardCard>
+            }
+            else
+            {
+                <AlertBox Variant="@(status.IsComplete ? "success" : "info")">
+                    @string.Format(L.T("setup.progress"), status.RequiredCompleted, SetupStatusDto.RequiredTotal)
+                    @(status.IsComplete ? " " + L.T("setup.progress.done") : string.Empty)
+                </AlertBox>
+
+                <div class="setup-steps">
+                    @foreach (var step in Steps)
+                    {
+                        <DashboardCard Title="@($"{step.Number}. {L.T(step.TitleKey)}")" CssClass="setup-step">
+                            <div class="setup-step__head">
+                                <p class="gs-text-muted setup-step__desc">@step.Description</p>
+                                <Badge Text="@StatusText(step)" Variant="@StatusVariant(step)" Size="sm" />
+                            </div>
+                            <div class="setup-step__actions">
+                                @foreach (var action in step.Actions)
+                                {
+                                    <Button Variant="@(step.Done ? "outline" : "primary")" Size="sm"
+                                            OnClick="@(() => Navigation.NavigateTo(action.Href))">
+                                        @L.T(action.LabelKey)
+                                    </Button>
+                                }
+                            </div>
+                        </DashboardCard>
+                    }
+                </div>
+            }
+        </PageShell>
+    </Authorized>
+</AuthorizeView>
+
+@code {
+    private SetupStatusDto? status;
+
+    private sealed record StepAction(string LabelKey, string Href);
+
+    private sealed record Step(int Number, string TitleKey, string Description, bool Done, bool Optional, StepAction[] Actions, bool Info = false);
+
+    private string StatusText(Step step) =>
+        step.Info ? L.T("setup.status.info")
+        : step.Done ? L.T("setup.status.done")
+        : step.Optional ? L.T("setup.status.optional")
+        : L.T("setup.status.pending");
+
+    private static string StatusVariant(Step step) =>
+        step.Info ? "info" : step.Done ? "success" : step.Optional ? "light" : "warning";
+
+    private IEnumerable<Step> Steps
+    {
+        get
+        {
+            var s = status!;
+            yield return new(1, "setup.step.company", L.T("setup.step.company.desc"), s.CompanyProfileComplete, false,
+                new[] { new StepAction("setup.action.company", "/settings/company") });
+            yield return new(2, "setup.step.warehouse", string.Format(L.T("setup.step.warehouse.desc"), s.WarehouseCount), s.WarehouseCount > 0, false,
+                new[] { new StepAction("setup.action.addWarehouse", "/warehouses/new"), new StepAction("setup.action.list", "/warehouses") });
+            yield return new(3, "setup.step.category", string.Format(L.T("setup.step.category.desc"), s.CategoryCount), s.CategoryCount > 0, false,
+                new[] { new StepAction("setup.action.addCategory", "/categories/new"), new StepAction("setup.action.list", "/categories") });
+            yield return new(4, "setup.step.products", string.Format(L.T("setup.step.products.desc"), s.ProductCount), s.ProductCount > 0, false,
+                new[] { new StepAction("setup.action.importProducts", "/admin/product-file-import"), new StepAction("setup.action.addProduct", "/products/new") });
+            yield return new(5, "setup.step.openingStock", L.T("setup.step.openingStock.desc"), s.HasOpeningStock, false,
+                new[] { new StepAction("setup.action.count", "/stock-movements/count") });
+            yield return new(6, "setup.step.users", string.Format(L.T("setup.step.users.desc"), s.UserCount), s.UserCount > 1, true,
+                new[] { new StepAction("setup.action.users", "/admin/users") });
+            yield return new(7, "setup.step.customers", string.Format(L.T("setup.step.customers.desc"), s.CustomerCount), s.CustomerCount > 0, true,
+                new[] { new StepAction("setup.action.addCustomer", "/customers/new") });
+            yield return new(8, "setup.step.numbering", string.Format(L.T("setup.step.numbering.desc"),
+                    s.LastOrderNumber ?? "—", s.LastInvoiceNumber ?? "—"), false, true,
+                new[] { new StepAction("setup.action.businessSettings", "/settings/business") }, Info: true);
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.IsInRole(Roles.Admin))
+            return;
+
+        try
+        {
+            status = await ApiService.GetSetupStatusAsync();
+        }
+        catch
+        {
+            status = new SetupStatusDto();
+        }
+    }
+}

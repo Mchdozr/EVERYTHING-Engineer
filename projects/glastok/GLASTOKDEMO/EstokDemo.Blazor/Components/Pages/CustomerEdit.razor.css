@@ -1,0 +1,68 @@
+/* =============================================================
+   CustomerEdit.razor — scoped styles for the canonical-pattern
+   migration (Phase 3-A). Tokens only — no raw colours/sizes.
+   Replaces the prior inline grid + actions inline styles.
+   ============================================================= */
+
+/* Top-of-form alert region (aria-live wrapper). */
+.customeredit__alert {
+    margin-bottom: var(--gs-space-4);
+}
+
+/* Section card spacing — uniform vertical rhythm between cards. */
+.customeredit__card {
+    margin-bottom: var(--gs-space-4);
+}
+
+/* Two-column responsive grid replacing the legacy inline
+   "display:grid;grid-template-columns:1fr 1fr;gap:1rem" blocks. */
+.customeredit__grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--gs-space-4);
+}
+
+/* Full-width row (was `style="grid-column:1/-1"`). */
+.customeredit__field--full {
+    grid-column: 1 / -1;
+}
+
+/* Action bar — desktop right-aligned, mobile sticky bottom. */
+.customeredit__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--gs-space-3);
+    margin-top: var(--gs-space-6);
+    padding-top: var(--gs-space-4);
+    border-top: 1px solid var(--gs-border);
+}
+
+/* === Mobile === */
+@media (max-width: 767px) {
+    .customeredit__grid {
+        grid-template-columns: 1fr;
+    }
+
+    /* Sticky bottom CTA stack — primary always at the bottom (column-reverse)
+       to match OS conventions and respect the iPhone home indicator area. */
+    .customeredit__actions {
+        position: sticky;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 10;
+        flex-direction: column-reverse;
+        gap: var(--gs-space-2);
+        margin-top: var(--gs-space-4);
+        padding: var(--gs-space-3);
+        padding-bottom: max(var(--gs-space-3), env(safe-area-inset-bottom));
+        background: var(--gs-surface);
+        border-top: 1px solid var(--gs-border);
+        box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
+    }
+
+    .customeredit__actions ::deep .gs-btn {
+        width: 100%;
+        justify-content: center;
+    }
+}

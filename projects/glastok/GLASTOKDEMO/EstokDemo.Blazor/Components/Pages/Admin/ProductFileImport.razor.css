@@ -1,0 +1,65 @@
+.productfile__help {
+    margin: 0 0 var(--gs-space-4);
+    color: var(--gs-text-muted);
+    line-height: 1.5;
+}
+
+.productfile__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: var(--gs-space-4);
+}
+
+.productfile__file {
+    width: 100%;
+}
+
+.productfile__file-name {
+    margin: var(--gs-space-2) 0 0;
+    font-size: var(--gs-text-sm);
+}
+
+.productfile__alert {
+    margin-top: var(--gs-space-3);
+}
+
+.productfile__actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--gs-space-2);
+    margin-top: var(--gs-space-4);
+    flex-wrap: wrap;
+}
+
+.productfile__failures {
+    margin: var(--gs-space-3) 0 0;
+    padding-left: 1.1rem;
+    color: var(--gs-danger);
+}
+
+.productfile__link {
+    display: inline-block;
+    margin-top: var(--gs-space-3);
+    font-weight: 700;
+}
+
+/* İÇE-03: ön izleme ve sütun eşlemesi */
+.productfile__subtitle {
+    font-size: var(--gs-text-sm);
+    margin: var(--gs-space-3, 0.75rem) 0 var(--gs-space-2, 0.5rem);
+}
+
+.productfile__mapping {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: var(--gs-space-2, 0.5rem) var(--gs-space-3, 0.75rem);
+}
+
+.productfile__preview-table {
+    margin-top: var(--gs-space-3, 0.75rem);
+    overflow-x: auto;
+}
+
+.productfile__row--error td {
+    color: var(--gs-danger, #b42318);
+}

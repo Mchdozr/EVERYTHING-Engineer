@@ -1,0 +1,17 @@
+@page "/company-profile"
+@inject NavigationManager Nav
+@inject LocalizationService L
+
+@*
+    Wave C: Settings Consolidation (2026-05-11) — this route is preserved as a
+    permanent redirect to /settings/company. The canonical company profile UI
+    lives in Components/Pages/Settings/SettingsCompany.razor and is rendered
+    inside the unified Settings shell.
+*@
+
+<PageTitle>@L.T("settings.section.company") - @L.T("settings.title")</PageTitle>
+
+@code {
+    protected override void OnInitialized() =>
+        Nav.NavigateTo("/settings/company", replace: true);
+}

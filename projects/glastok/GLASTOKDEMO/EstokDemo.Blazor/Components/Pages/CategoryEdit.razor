@@ -1,0 +1,275 @@
+@page "/categories/new"
+@page "/categories/edit/{Id:int}"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Shared.Services
+@using System.ComponentModel.DataAnnotations
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@implements IDisposable
+
+<PageTitle>@(IsEditMode ? L.T("categoryEdit.editTitle") : L.T("categoryEdit.newTitle")) - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@(IsEditMode ? L.T("categoryEdit.editTitle") : L.T("categoryEdit.newTitle"))"
+           Subtitle="@(IsEditMode ? L.T("categoryEdit.editSubtitle") : L.T("categoryEdit.newSubtitle"))"
+           BreadcrumbItems="@_crumbs"
+           HeaderActions="@_headerActions">
+
+    @if (loading)
+    {
+        @* Canonical skeleton loader (matches Home / Warehouses dialect, replaces inline spinner) *@
+        <DashboardCard Title="@L.T("categoryEdit.section.refined")">
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="4" Columns="2" />
+        </DashboardCard>
+    }
+    else
+    {
+        @if (errorMessage != null)
+        {
+            <AlertBox Variant="danger" Dismissible="true">@errorMessage</AlertBox>
+        }
+
+        <DashboardCard Title="@L.T("categoryEdit.section.refined")">
+            <ChildContent>
+                <EditForm EditContext="@_editContext" OnValidSubmit="HandleSubmit" FormName="CategoryForm">
+                    <DataAnnotationsValidator />
+
+                    <div class="gs-form-grid">
+                        <FormField Label="@L.T("categoryEdit.nameLabel")"
+                                   Required="true"
+                                   HelpText="@L.T("categoryEdit.help.name")">
+                            <InputText @bind-Value="formModel.Name"
+                                       class="gs-input"
+                                       type="text"
+                                       autocomplete="off"
+                                       placeholder="@L.T("categoryEdit.placeholder.name.refined")" />
+                            <ValidationMessage For="@(() => formModel.Name)" class="gs-validation-message" />
+                        </FormField>
+
+                        <FormField Label="@L.T("common.description")"
+                                   HelpText="@L.T("categoryEdit.help.description")">
+                            <InputTextArea @bind-Value="formModel.Description"
+                                           class="gs-input gs-textarea"
+                                           placeholder="@L.T("categoryEdit.placeholder.description.refined")"
+                                           rows="3" />
+                            <ValidationMessage For="@(() => formModel.Description)" class="gs-validation-message" />
+                        </FormField>
+                    </div>
+
+                    <div class="gs-form-actions categoryedit__actions">
+                        <Button Type="button" Variant="outline" OnClick="HandleCancel">
+                            @L.T("common.cancel")
+                        </Button>
+                        <Button Type="submit" Variant="primary" Loading="@saving">
+                            <IconLeft><SaveIcon Size="18" /></IconLeft>
+                            <ChildContent>@(IsEditMode ? L.T("categoryEdit.submit.update") : L.T("categoryEdit.submit.create"))</ChildContent>
+                        </Button>
+                    </div>
+                </EditForm>
+            </ChildContent>
+        </DashboardCard>
+    }
+</PageShell>
+
+<ConfirmDialog @ref="_dirtyConfirm"
+               Variant="default"
+               ConfirmText="@L.T("categoryedit.dirty.discard")"
+               CancelText="@L.T("common.cancel")" />
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private bool IsEditMode => Id.HasValue;
+    private bool loading = true;
+    private bool saving = false;
+    private string? errorMessage;
+
+    private CategoryFormModel formModel = new();
+    private EditContext? _editContext;
+    private string _initialState = string.Empty;
+    private bool _isDirty = false;
+    private ConfirmDialog? _dirtyConfirm;
+
+    private const string ListRoute = "/categories";
+
+    private List<Breadcrumb.BreadcrumbItem> _crumbs = new();
+
+    private RenderFragment _headerActions => @<text>
+        <Button Variant="ghost" OnClick="HandleCancel" AriaLabel="@L.T("common.back")">
+            <IconLeft><ChevronIcon Size="18" Direction="left" /></IconLeft>
+            <ChildContent>@L.T("common.back")</ChildContent>
+        </Button>
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Hydrate the permission cache before consulting HasPermission. Without
+        // this the first navigation to /categories/new (cold permission cache)
+        // resolves to false and triggers a redirect loop for users who DO have
+        // the permission. PermissionService.InitializeAsync is idempotent.
+        await PermissionService.InitializeAsync();
+
+        if (!PermissionService.HasPermission(p => p.CanEditCategories))
+        {
+            Navigation.NavigateTo(ListRoute, forceLoad: false);
+            return;
+        }
+
+        BuildBreadcrumbs();
+
+        if (IsEditMode)
+        {
+            await LoadCategory();
+        }
+        else
+        {
+            loading = false;
+        }
+
+        InitializeEditContext();
+    }
+
+    private void BuildBreadcrumbs()
+    {
+        _crumbs = new List<Breadcrumb.BreadcrumbItem>
+        {
+            new(L.T("categoryedit.crumb.home"), "/"),
+            new(L.T("categoryedit.crumb.categories"), ListRoute),
+            new(IsEditMode ? L.T("categoryedit.crumb.edit") : L.T("categoryedit.crumb.new"))
+        };
+    }
+
+    private void InitializeEditContext()
+    {
+        _editContext = new EditContext(formModel);
+        _initialState = SerializeModel();
+        _editContext.OnFieldChanged += OnFieldChanged;
+    }
+
+    private void OnFieldChanged(object? sender, FieldChangedEventArgs e)
+    {
+        _isDirty = SerializeModel() != _initialState;
+    }
+
+    private string SerializeModel() =>
+        System.Text.Json.JsonSerializer.Serialize(formModel);
+
+    private async Task LoadCategory()
+    {
+        try
+        {
+            loading = true;
+            errorMessage = null;
+
+            var category = await ApiService.GetCategoryAsync(Id!.Value);
+            if (category != null)
+            {
+                formModel = new CategoryFormModel
+                {
+                    Name = category.Name,
+                    Description = category.Description
+                };
+            }
+            else
+            {
+                errorMessage = L.T("categoryEdit.notFound");
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "categoryedit.load", L.T("categoryEdit.loadError"));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task HandleSubmit()
+    {
+        try
+        {
+            saving = true;
+            errorMessage = null;
+
+            if (IsEditMode)
+            {
+                var updateDto = new UpdateCategoryDto
+                {
+                    Name = formModel.Name,
+                    Description = formModel.Description
+                };
+                await ApiService.UpdateCategoryAsync(Id!.Value, updateDto);
+                Toasts.Success(L.T("categoryedit.success.update"));
+            }
+            else
+            {
+                var createDto = new CreateCategoryDto
+                {
+                    Name = formModel.Name,
+                    Description = formModel.Description
+                };
+                await ApiService.CreateCategoryAsync(createDto);
+                Toasts.Success(L.T("categoryedit.success.create"));
+            }
+
+            _isDirty = false;
+            Navigation.NavigateTo(ListRoute);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "categoryedit.save", L.T("categoryEdit.saveError"));
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private async Task HandleCancel()
+    {
+        if (!_isDirty)
+        {
+            Navigation.NavigateTo(ListRoute);
+            return;
+        }
+
+        if (_dirtyConfirm == null)
+        {
+            Navigation.NavigateTo(ListRoute);
+            return;
+        }
+
+        var ok = await _dirtyConfirm.ShowAsync(
+            L.T("categoryedit.dirty.title"),
+            L.T("categoryedit.dirty.message"));
+
+        if (ok)
+        {
+            _isDirty = false;
+            Navigation.NavigateTo(ListRoute);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_editContext != null)
+        {
+            _editContext.OnFieldChanged -= OnFieldChanged;
+        }
+    }
+
+    private class CategoryFormModel
+    {
+        [Required(ErrorMessage = "Lütfen kategori adını girin")]
+        [StringLength(100, MinimumLength = 2, ErrorMessage = "Kategori adı 2 ile 100 karakter arasında olmalı")]
+        public string Name { get; set; } = string.Empty;
+
+        [StringLength(500, ErrorMessage = "Açıklama en fazla 500 karakter olabilir")]
+        public string? Description { get; set; }
+    }
+}

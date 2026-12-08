@@ -1,0 +1,21 @@
+.categoryedit__actions {
+    justify-content: flex-end;
+}
+
+@media (max-width: 767px) {
+    .categoryedit__actions {
+        flex-direction: column-reverse;
+        position: sticky;
+        bottom: 0;
+        background: var(--gs-surface);
+        padding: var(--gs-space-3) var(--gs-space-3)
+            calc(var(--gs-space-3) + env(safe-area-inset-bottom, 0px));
+        margin-top: var(--gs-space-4);
+        border-top: 1px solid var(--gs-border);
+    }
+
+    .categoryedit__actions ::deep .gs-btn {
+        width: 100%;
+        justify-content: center;
+    }
+}

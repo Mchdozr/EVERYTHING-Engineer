@@ -1,0 +1,48 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{CB085E46-BDF1-4387-94AC-FDA17DAF8D9C}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinkedInJobBot.Web", "src\LinkedInJobBot.Web\LinkedInJobBot.Web.csproj", "{4B9C774C-8770-4F38-B838-AB0741715E9A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinkedInJobBot.Core", "src\LinkedInJobBot.Core\LinkedInJobBot.Core.csproj", "{4D313B7D-ECD8-4700-A3A4-90B7077C5E75}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinkedInJobBot.LinkedIn", "src\LinkedInJobBot.LinkedIn\LinkedInJobBot.LinkedIn.csproj", "{1B55449F-E659-4A5A-A25F-0B0374CBEF8D}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "LinkedInJobBot.Worker", "src\LinkedInJobBot.Worker\LinkedInJobBot.Worker.csproj", "{D8B47182-19DD-4F14-BE2B-F33D8A1C1008}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{4B9C774C-8770-4F38-B838-AB0741715E9A}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4B9C774C-8770-4F38-B838-AB0741715E9A}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4B9C774C-8770-4F38-B838-AB0741715E9A}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4B9C774C-8770-4F38-B838-AB0741715E9A}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4D313B7D-ECD8-4700-A3A4-90B7077C5E75}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4D313B7D-ECD8-4700-A3A4-90B7077C5E75}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4D313B7D-ECD8-4700-A3A4-90B7077C5E75}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4D313B7D-ECD8-4700-A3A4-90B7077C5E75}.Release|Any CPU.Build.0 = Release|Any CPU
+		{1B55449F-E659-4A5A-A25F-0B0374CBEF8D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{1B55449F-E659-4A5A-A25F-0B0374CBEF8D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{1B55449F-E659-4A5A-A25F-0B0374CBEF8D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{1B55449F-E659-4A5A-A25F-0B0374CBEF8D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{D8B47182-19DD-4F14-BE2B-F33D8A1C1008}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{D8B47182-19DD-4F14-BE2B-F33D8A1C1008}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{D8B47182-19DD-4F14-BE2B-F33D8A1C1008}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{D8B47182-19DD-4F14-BE2B-F33D8A1C1008}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{4B9C774C-8770-4F38-B838-AB0741715E9A} = {CB085E46-BDF1-4387-94AC-FDA17DAF8D9C}
+		{4D313B7D-ECD8-4700-A3A4-90B7077C5E75} = {CB085E46-BDF1-4387-94AC-FDA17DAF8D9C}
+		{1B55449F-E659-4A5A-A25F-0B0374CBEF8D} = {CB085E46-BDF1-4387-94AC-FDA17DAF8D9C}
+		{D8B47182-19DD-4F14-BE2B-F33D8A1C1008} = {CB085E46-BDF1-4387-94AC-FDA17DAF8D9C}
+	EndGlobalSection
+EndGlobal

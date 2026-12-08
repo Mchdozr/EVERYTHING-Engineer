@@ -1,0 +1,206 @@
+/* Pagination — scoped styles. Tokens only. Builds on the existing
+   .gs-pagination block in glasstock-design-system.css and adds the
+   pieces missing there (page buttons, page-size selector, mobile
+   collapse, A11y states). */
+
+.gs-pagination {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--gs-space-4);
+    padding: var(--gs-space-3) var(--gs-space-4);
+    background-color: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    margin-top: var(--gs-space-4);
+    font-family: var(--gs-font-sans);
+}
+
+.gs-pagination__summary {
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text-muted);
+    white-space: nowrap;
+}
+
+.gs-pagination__controls {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    flex-wrap: wrap;
+    padding: var(--gs-space-1);
+    background-color: var(--gs-bg);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+}
+
+.gs-pagination__pages {
+    display: flex;
+    align-items: center;
+    gap: var(--gs-space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.gs-pagination__page-item {
+    display: inline-flex;
+}
+
+.gs-pagination__btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 var(--gs-space-3);
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-sm);
+    font-weight: 600;
+    color: var(--gs-text);
+    background-color: var(--gs-bg);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+    cursor: pointer;
+    transition:
+        background-color var(--gs-transition-fast),
+        border-color var(--gs-transition-fast),
+        color var(--gs-transition-fast);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .gs-pagination__btn:hover:not(:disabled) {
+        background-color: var(--gs-surface);
+        border-color: var(--gs-border-light);
+    }
+}
+
+.gs-pagination__btn:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+}
+
+.gs-pagination__btn:disabled,
+.gs-pagination__btn[aria-disabled="true"] {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.gs-pagination__btn--active {
+    background-color: var(--gs-primary);
+    color: var(--gs-bg);
+    border-color: var(--gs-primary);
+    cursor: default;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .gs-pagination__btn--active:hover {
+        /* Active button should not change visually on hover. */
+        background-color: var(--gs-primary);
+        border-color: var(--gs-primary);
+    }
+}
+
+.gs-pagination__ellipsis {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 36px;
+    color: var(--gs-text-muted);
+    user-select: none;
+}
+
+/* Mobile-only "page X / Y" indicator: hidden on desktop. */
+.gs-pagination__mobile-indicator {
+    display: none;
+    font-size: var(--gs-text-sm);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--gs-text);
+    padding: 0 var(--gs-space-3);
+    white-space: nowrap;
+    min-height: 36px;
+    align-items: center;
+}
+
+/* Page-size selector */
+.gs-pagination__page-size {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+}
+
+.gs-pagination__page-size-label {
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text-muted);
+    white-space: nowrap;
+}
+
+.gs-pagination__page-size-select {
+    height: 36px;
+    padding: 0 var(--gs-space-2);
+    font-family: var(--gs-font-sans);
+    font-size: var(--gs-text-sm);
+    color: var(--gs-text);
+    background-color: var(--gs-bg);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-sm);
+    cursor: pointer;
+}
+
+.gs-pagination__page-size-select:focus-visible {
+    outline: 2px solid var(--gs-primary);
+    outline-offset: 2px;
+    border-color: var(--gs-primary);
+}
+
+@media (max-width: 767px) {
+    .gs-pagination {
+        gap: var(--gs-space-3);
+        padding: var(--gs-space-3);
+        justify-content: center;
+    }
+
+    .gs-pagination__summary {
+        order: 1;
+        flex-basis: 100%;
+        text-align: center;
+    }
+
+    .gs-pagination__controls {
+        order: 2;
+        justify-content: center;
+        gap: var(--gs-space-2);
+    }
+
+    .gs-pagination__page-size {
+        order: 3;
+        flex-basis: 100%;
+        justify-content: center;
+    }
+
+    /* Collapse to "Prev | page X of Y | Next": hide numbered buttons,
+       show the compact indicator instead. */
+    .gs-pagination__pages {
+        display: none;
+    }
+
+    .gs-pagination__mobile-indicator {
+        display: inline-flex;
+    }
+
+    /* WCAG 2.5.5 touch-target — 44px minimum on mobile. */
+    .gs-pagination__btn,
+    .gs-pagination__page-size-select {
+        min-width: 44px;
+        height: 44px;
+    }
+}
+
+/* design-system .gs-pagination__controls — sadece gap; buton stilleri burada */
+nav.gs-pagination .gs-pagination__controls .gs-pagination__btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+}

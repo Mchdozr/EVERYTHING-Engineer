@@ -1,0 +1,268 @@
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Core.Enums
+@using EstokDemo.Shared.Services
+@using Microsoft.AspNetCore.Components.Authorization
+@using System.Text.RegularExpressions
+@inject ApiService ApiService
+@inject NavigationManager NavigationManager
+@inject LocalizationService L
+@inject AuthenticationStateProvider AuthStateProvider
+@inject CircuitAuthGate CircuitAuthGate
+@inject IJSRuntime JS
+@implements IDisposable
+
+<div class="gs-notification-dropdown @(IsVisible ? "gs-notification-dropdown--visible" : "")" @onclick:stopPropagation="true">
+    <div class="gs-notification-dropdown__header">
+        <span class="gs-notification-dropdown__title">@L.T("notifications.title")</span>
+        @if (notifications.Any(n => n is not null && !n.IsRead))
+        {
+            <button class="gs-notification-dropdown__mark-all" @onclick="MarkAllAsRead">
+                @L.T("notifications.markAllRead")
+            </button>
+        }
+    </div>
+
+    <div class="gs-notification-dropdown__list">
+        @if (isLoading)
+        {
+            <div class="gs-notification-dropdown__loading">
+                <span class="gs-notification-dropdown__spinner"></span>
+                <span>@L.T("common.loading")</span>
+            </div>
+        }
+        else if (!notifications.Any())
+        {
+            <div class="gs-notification-dropdown__empty">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                </svg>
+                <span>@L.T("notifications.empty")</span>
+            </div>
+        }
+        else
+        {
+            @foreach (var notification in notifications.Where(static n => n is not null))
+            {
+                <div class="gs-notification-dropdown__item @(notification.IsRead ? "" : "gs-notification-dropdown__item--unread") gs-notification-dropdown__item--@notification.Type.ToString().ToLower()"
+                     @onclick="() => HandleNotificationClick(notification)"
+                     @onkeydown="(e) => HandleNotificationKeyDown(e, notification)"
+                     tabindex="0"
+                     role="button">
+                    <div class="gs-notification-dropdown__item-icon">
+                        @GetNotificationIcon(notification.Type)
+                    </div>
+                    <div class="gs-notification-dropdown__item-content">
+                        <span class="gs-notification-dropdown__item-title">@notification.Title</span>
+                        <span class="gs-notification-dropdown__item-message">@FormatMessageForDisplay(notification)</span>
+                        <span class="gs-notification-dropdown__item-time">@notification.TimeAgo</span>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<int> OnCountChanged { get; set; }
+
+    private static string FormatMessageForDisplay(NotificationDto n)
+    {
+        var msg = n.Message ?? string.Empty;
+        if (n.Type != NotificationType.NewSalesOrder)
+            return msg;
+        // Eski kayıtlarda "(12.345,67 TL)" kalmış olabilir — yeni bildirimlerde artık yok
+        return Regex.Replace(msg, @"\s*\([\d\.\s,]+TL\)\s*$", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    private List<NotificationDto> notifications = new();
+    private bool isLoading = false;
+    private System.Timers.Timer? pollingTimer;
+    private bool _disposed = false;
+
+    private bool _started;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _started) return;
+        _started = true;
+
+        await CircuitAuthGate.EnsureReadyAsync();
+        if (!await IsUserAuthenticatedAsync()) return;
+
+        await UpdateCount();
+        StartPolling();
+        StateHasChanged();
+    }
+
+    private async Task<bool> IsUserAuthenticatedAsync()
+    {
+        try
+        {
+            var state = await AuthStateProvider.GetAuthenticationStateAsync();
+            return state.User.Identity?.IsAuthenticated == true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsVisible)
+        {
+            await LoadNotifications();
+        }
+    }
+
+    private const double MinCountIntervalMs = 60000;
+    private const double MaxCountIntervalMs = 300000;
+    private double _countIntervalMs = MinCountIntervalMs;
+
+    private void StartPolling()
+    {
+        pollingTimer = new System.Timers.Timer(_countIntervalMs);
+        pollingTimer.Elapsed += async (s, e) =>
+        {
+            if (_disposed) return;
+            try
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (_disposed) return;
+
+                    if (!await IsUserAuthenticatedAsync())
+                    {
+                        return;
+                    }
+
+                    await UpdateCount();
+                    if (IsVisible)
+                    {
+                        await LoadNotifications();
+                    }
+
+                    await ApplyAdaptiveIntervalAsync();
+                    if (!_disposed) StateHasChanged();
+                });
+            }
+            catch (ObjectDisposedException) { }
+            catch (Microsoft.JSInterop.JSDisconnectedException) { }
+            catch (InvalidOperationException) { /* renderer / circuit disposed */ }
+            catch (TaskCanceledException) { }
+        };
+        pollingTimer.AutoReset = true;
+        pollingTimer.Start();
+    }
+
+    private async Task ApplyAdaptiveIntervalAsync()
+    {
+        var hidden = false;
+        try
+        {
+            hidden = await JS.InvokeAsync<bool>("glasstockViewport.isDocumentHidden");
+        }
+        catch
+        {
+            hidden = false;
+        }
+
+        _countIntervalMs = hidden
+            ? Math.Min(MaxCountIntervalMs, _countIntervalMs * 2)
+            : MinCountIntervalMs;
+
+        if (pollingTimer is not null && Math.Abs(pollingTimer.Interval - _countIntervalMs) > 1)
+            pollingTimer.Interval = _countIntervalMs;
+    }
+
+    private async Task UpdateCount()
+    {
+        try
+        {
+            var countDto = await ApiService.GetNotificationCountAsync();
+            await OnCountChanged.InvokeAsync(countDto.UnreadCount);
+        }
+        catch
+        {
+            // Ignore errors during count update
+        }
+    }
+
+    private async Task LoadNotifications()
+    {
+        isLoading = true;
+        try
+        {
+            var loaded = await ApiService.GetNotificationsAsync(20, true);
+            notifications = loaded?.Where(static n => n is not null).ToList() ?? new List<NotificationDto>();
+        }
+        catch
+        {
+            notifications = new List<NotificationDto>();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleNotificationClick(NotificationDto notification)
+    {
+        if (notification is null) return;
+        if (!notification.IsRead)
+        {
+            await ApiService.MarkNotificationAsReadAsync(notification.Id);
+            notification.IsRead = true;
+            var count = notifications.Count(n => n is not null && !n.IsRead);
+            await OnCountChanged.InvokeAsync(count);
+        }
+
+        if (!string.IsNullOrEmpty(notification.NavigationUrl))
+        {
+            await OnClose.InvokeAsync();
+            NavigationManager.NavigateTo(notification.NavigationUrl);
+        }
+    }
+
+    private async Task HandleNotificationKeyDown(KeyboardEventArgs e, NotificationDto notification)
+    {
+        if (notification is null) return;
+        if (e.Key == "Enter" || e.Key == " " || e.Key == "Spacebar")
+        {
+            await HandleNotificationClick(notification);
+        }
+    }
+
+    private async Task MarkAllAsRead()
+    {
+        await ApiService.MarkAllNotificationsAsReadAsync();
+        foreach (var n in notifications.Where(static x => x is not null))
+        {
+            n.IsRead = true;
+        }
+        await OnCountChanged.InvokeAsync(0);
+    }
+
+    private MarkupString GetNotificationIcon(NotificationType type)
+    {
+        var icon = type switch
+        {
+            NotificationType.LowStockAlert => @"<svg width=""20"" height=""20"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2""><path d=""M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z""/><line x1=""12"" y1=""9"" x2=""12"" y2=""13""/><line x1=""12"" y1=""17"" x2=""12.01"" y2=""17""/></svg>",
+            NotificationType.StockRestored => @"<svg width=""20"" height=""20"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2""><polyline points=""20 6 9 17 4 12""/></svg>",
+            NotificationType.LargeStockMovement => @"<svg width=""20"" height=""20"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2""><path d=""M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z""/></svg>",
+            NotificationType.SystemNotification => @"<svg width=""20"" height=""20"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2""><circle cx=""12"" cy=""12"" r=""10""/><line x1=""12"" y1=""16"" x2=""12"" y2=""12""/><line x1=""12"" y1=""8"" x2=""12.01"" y2=""8""/></svg>",
+            _ => @"<svg width=""20"" height=""20"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2""><path d=""M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9""/><path d=""M10.3 21a1.94 1.94 0 0 0 3.4 0""/></svg>"
+        };
+        return new MarkupString(icon);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        pollingTimer?.Stop();
+        pollingTimer?.Dispose();
+    }
+}

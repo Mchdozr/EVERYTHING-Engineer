@@ -1,0 +1,25 @@
+{
+  "name": "glastok-ui-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "description": "GlaStok Blazor Server UI uçtan uca (Playwright) testleri — yalnızca izole test stack'ine karşı çalıştırılır.",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:login": "playwright test specs/01-login.spec.js",
+    "test:smoke": "playwright test specs/02-page-smoke.spec.js",
+    "test:workflows": "playwright test specs/03-workflows.spec.js",
+    "test:roles": "playwright test specs/04-roles.spec.js",
+    "test:mobile": "playwright test specs/05-mobile.spec.js",
+    "test:session": "playwright test specs/06-session.spec.js",
+    "test:capacity": "playwright test specs/07-capacity.spec.js",
+    "test:a11y": "playwright test specs/08-a11y.spec.js",
+    "report": "playwright show-report artifacts/html-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.56.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

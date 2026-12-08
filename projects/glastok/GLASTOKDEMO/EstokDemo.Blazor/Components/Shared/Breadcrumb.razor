@@ -1,0 +1,43 @@
+@* Breadcrumb navigation component for better user orientation *@
+
+<nav class="gs-breadcrumb" aria-label="Breadcrumb">
+    <ol class="gs-breadcrumb__list">
+        @foreach (var (item, index) in Items.Select((x, i) => (x, i)))
+        {
+            <li class="gs-breadcrumb__item">
+                @if (index < Items.Count - 1)
+                {
+                    <a href="@item.Href" class="gs-breadcrumb__link">@item.Label</a>
+                    <span class="gs-breadcrumb__separator" aria-hidden="true">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="m9 18 6-6-6-6"/>
+                        </svg>
+                    </span>
+                }
+                else
+                {
+                    <span class="gs-breadcrumb__current" aria-current="page">@item.Label</span>
+                }
+            </li>
+        }
+    </ol>
+</nav>
+
+@code {
+    [Parameter]
+    public List<BreadcrumbItem> Items { get; set; } = new();
+
+    public class BreadcrumbItem
+    {
+        public string Label { get; set; } = string.Empty;
+        public string? Href { get; set; }
+
+        public BreadcrumbItem() { }
+
+        public BreadcrumbItem(string label, string? href = null)
+        {
+            Label = label;
+            Href = href;
+        }
+    }
+}

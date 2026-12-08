@@ -1,0 +1,168 @@
+/* EInvoiceHistory — global (scoped CSS Docker'da uygulanmıyor) */
+
+/* Yatay KPI şeridi — einv-stats eski scoped CSS ile çakışmasın diye einv-stats-row */
+.gs-page-shell__body > .einv-stats-row,
+.einv-stats-row[role="group"] {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: var(--gs-space-3);
+    margin-bottom: var(--gs-space-4);
+    width: 100%;
+}
+
+.einv-stats-row > .gs-stat-card {
+    min-width: 0;
+    width: auto;
+}
+
+@media (max-width: 1200px) {
+    .gs-page-shell__body > .einv-stats-row,
+    .einv-stats-row[role="group"] {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 640px) {
+    .gs-page-shell__body > .einv-stats-row,
+    .einv-stats-row[role="group"] {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.einv-filters {
+    display: grid;
+    grid-template-columns: minmax(200px, 2fr) repeat(3, minmax(140px, 1fr)) auto;
+    gap: var(--gs-space-3);
+    align-items: end;
+    margin-bottom: var(--gs-space-4);
+    padding: var(--gs-space-4);
+    background: var(--gs-surface);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md, 8px);
+}
+
+.einv-filters__field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    min-width: 0;
+}
+
+.einv-filters__field--search {
+    grid-column: span 1;
+}
+
+.einv-filters__label {
+    font-size: var(--gs-text-xs);
+    font-weight: 600;
+    color: var(--gs-text-muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+}
+
+.einv-filters__input,
+.einv-filters__field .gs-input {
+    width: 100%;
+    min-height: 44px;
+}
+
+.einv-filters__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--gs-space-2);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    align-self: end;
+}
+
+.einv-mono {
+    font-family: var(--gs-font-mono, "IBM Plex Mono", monospace);
+    font-weight: 700;
+    color: var(--gs-primary);
+}
+
+.einv-actions {
+    display: inline-flex;
+    gap: var(--gs-space-1);
+    justify-content: flex-end;
+    align-items: center;
+}
+
+.einv-response {
+    display: inline-block;
+    max-width: 28ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    vertical-align: bottom;
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+.einv-mc {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-3);
+    padding: var(--gs-space-2) 0;
+}
+
+.einv-mc__header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--gs-space-3);
+}
+
+.einv-mc__number {
+    font-weight: 700;
+}
+
+.einv-mc__meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+.einv-mc__response {
+    word-break: break-word;
+}
+
+.einv-mc__actions {
+    display: flex;
+    gap: var(--gs-space-2);
+    flex-wrap: wrap;
+    padding-top: var(--gs-space-2);
+    border-top: 1px solid var(--gs-border);
+}
+
+@media (max-width: 1024px) {
+    .einv-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .einv-filters__field--search {
+        grid-column: 1 / -1;
+    }
+
+    .einv-filters__actions {
+        grid-column: 1 / -1;
+        justify-content: flex-start;
+    }
+}
+
+@media (max-width: 480px) {
+    .einv-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .einv-filters__actions {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .einv-filters__actions .gs-btn {
+        width: 100%;
+    }
+}

@@ -1,0 +1,207 @@
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Shared.Services
+@inject ApiService ApiService
+@inject NavigationManager NavigationManager
+@inject LocalizationService L
+@implements IDisposable
+
+<div class="gs-search-dropdown @(IsVisible ? "gs-search-dropdown--visible" : "")" @onclick:stopPropagation="true">
+    <div class="gs-search-dropdown__input-wrapper">
+        <input type="text"
+               class="gs-search-dropdown__input"
+               placeholder="@L.T("search.placeholder")"
+               @bind="searchQuery"
+               @bind:event="oninput"
+               @bind:after="OnSearchQueryChanged"
+               @onkeydown="HandleKeyDown"
+               @ref="inputElement" />
+        @if (isLoading)
+        {
+            <span class="gs-search-dropdown__spinner"></span>
+        }
+    </div>
+
+    @if (hasResults)
+    {
+        <div class="gs-search-dropdown__results">
+            @if (results.Products.Any())
+            {
+                <div class="gs-search-dropdown__group">
+                    <div class="gs-search-dropdown__group-title">@L.T("search.products")</div>
+                    @foreach (var item in results.Products)
+                    {
+                        <a href="@item.NavigationUrl" class="gs-search-dropdown__item" @onclick="Close" @onclick:preventDefault="false">
+                            <div class="gs-search-dropdown__item-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/>
+                                </svg>
+                            </div>
+                            <div class="gs-search-dropdown__item-content">
+                                <span class="gs-search-dropdown__item-title">@item.Title</span>
+                                <span class="gs-search-dropdown__item-subtitle">@item.Subtitle @(item.Description != null ? $"- {item.Description}" : "")</span>
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
+            @if (results.Categories.Any())
+            {
+                <div class="gs-search-dropdown__group">
+                    <div class="gs-search-dropdown__group-title">@L.T("search.categories")</div>
+                    @foreach (var item in results.Categories)
+                    {
+                        <a href="@item.NavigationUrl" class="gs-search-dropdown__item" @onclick="Close" @onclick:preventDefault="false">
+                            <div class="gs-search-dropdown__item-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M4 7V4h16v3"/>
+                                    <path d="M9 20h6"/>
+                                    <path d="M12 4v16"/>
+                                </svg>
+                            </div>
+                            <div class="gs-search-dropdown__item-content">
+                                <span class="gs-search-dropdown__item-title">@item.Title</span>
+                                @if (!string.IsNullOrEmpty(item.Subtitle))
+                                {
+                                    <span class="gs-search-dropdown__item-subtitle">@item.Subtitle</span>
+                                }
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
+            @if (results.Warehouses.Any())
+            {
+                <div class="gs-search-dropdown__group">
+                    <div class="gs-search-dropdown__group-title">@L.T("search.warehouses")</div>
+                    @foreach (var item in results.Warehouses)
+                    {
+                        <a href="@item.NavigationUrl" class="gs-search-dropdown__item" @onclick="Close" @onclick:preventDefault="false">
+                            <div class="gs-search-dropdown__item-icon">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                                </svg>
+                            </div>
+                            <div class="gs-search-dropdown__item-content">
+                                <span class="gs-search-dropdown__item-title">@item.Title</span>
+                                <span class="gs-search-dropdown__item-subtitle">@item.Subtitle @(item.Description != null ? $"- {item.Description}" : "")</span>
+                            </div>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else if (!isLoading && !string.IsNullOrEmpty(searchQuery) && searchQuery.Length >= 2)
+    {
+        <div class="gs-search-dropdown__empty">
+            <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <circle cx="11" cy="11" r="8"/>
+                <path d="m21 21-4.3-4.3"/>
+            </svg>
+            <span>@L.T("search.noResults")</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public bool IsVisible { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private string searchQuery = string.Empty;
+    private GlobalSearchResponseDto results = new();
+    private bool isLoading = false;
+    private bool hasResults => results.TotalCount > 0;
+    private ElementReference inputElement;
+    private System.Timers.Timer? debounceTimer;
+    private bool _disposed;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsVisible)
+        {
+            await Task.Delay(50);
+            try
+            {
+                await inputElement.FocusAsync();
+            }
+            catch
+            {
+                // Element not ready
+            }
+        }
+    }
+
+    private void OnSearchQueryChanged()
+    {
+        debounceTimer?.Stop();
+        debounceTimer?.Dispose();
+
+        if (searchQuery.Length < 2)
+        {
+            results = new GlobalSearchResponseDto();
+            return;
+        }
+
+        debounceTimer = new System.Timers.Timer(300);
+        debounceTimer.Elapsed += async (s, e) =>
+        {
+            debounceTimer?.Stop();
+            if (_disposed) return;
+            try
+            {
+                await InvokeAsync(async () =>
+                {
+                    if (_disposed) return;
+                    await PerformSearch();
+                    if (!_disposed) StateHasChanged();
+                });
+            }
+            catch (ObjectDisposedException) { }
+        };
+        debounceTimer.AutoReset = false;
+        debounceTimer.Start();
+    }
+
+    private async Task PerformSearch()
+    {
+        if (searchQuery.Length < 2) return;
+
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            results = await ApiService.SearchAsync(searchQuery);
+        }
+        catch
+        {
+            results = new GlobalSearchResponseDto();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await Close();
+        }
+    }
+
+    private async Task Close()
+    {
+        searchQuery = string.Empty;
+        results = new GlobalSearchResponseDto();
+        await OnClose.InvokeAsync();
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        debounceTimer?.Stop();
+        debounceTimer?.Dispose();
+    }
+}

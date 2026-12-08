@@ -1,0 +1,267 @@
+@*
+    SettingsCompany — /settings/company section.
+
+    Audit context (06-settings-auth-misc.md, CompanyProfile C1/C2/C3):
+      - Original page was hard-coded Turkish, no i18n.
+      - No autocomplete="new-password" on integrator password.
+      - No [Authorize] / PermissionService gate at all.
+
+    This rewrite uses canonical components, fully localized strings, an
+    explicit permission gate (CanManageCompanyProfile), and an EmptyState
+    when access is denied (instead of silent redirect / hidden tab).
+
+    Permission gate (Batch 6 fix#6): company-profile yönetimi yalnızca
+    CanManageCompanyProfile gerektirir — bu, sunucudaki CompanyProfileController
+    GET/PUT/test-connection uçlarının zorunlu kıldığı tek izindir. İstemci kapısı
+    sunucuyla birebir hizalanmıştır; CanManageSettings/CanAccessSettingsCompany
+    "umbrella" varsayımı, custom-izinli (admin olmayan) kullanıcılarda 403 dead-end
+    forma yol açtığı için kaldırıldı. Admin'ler etkilenmez (BuildAdminPermissions
+    CanManageCompanyProfile'ı zaten set eder).
+*@
+
+@inject ApiService ApiService
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject FeatureFlags Features
+@inject ToastService Toasts
+@implements IDisposable
+
+@if (!_canAccess)
+{
+    <EmptyState Title="@L.T("settings.permission.denied")" IconName="AlertCircleIcon" />
+}
+else if (_loading)
+{
+    @* Canonical skeleton loader (replaces inline spinner block) *@
+    <div class="settings-section-stack">
+        <DashboardCard>
+            <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="4" Columns="2" />
+        </DashboardCard>
+    </div>
+}
+else
+{
+    <div class="settings-section-stack">
+        <DashboardCard Title="@L.T("settingsCompany.section.basic")">
+            <div class="settings-grid">
+                <FormField Label="@L.T("settingsCompany.field.taxNumber")" Required="true">
+                    <input type="text"
+                           class="gs-input"
+                           inputmode="numeric"
+                           maxlength="11"
+                           @bind="_model.TaxNumber" />
+                </FormField>
+                <FormField Label="@L.T("settingsCompany.field.companyTitle")" Required="true">
+                    <input type="text" class="gs-input" maxlength="300" @bind="_model.CompanyTitle" />
+                </FormField>
+                <FormField Label="@L.T("settingsCompany.field.taxOffice")" Required="true">
+                    <input type="text" class="gs-input" maxlength="100" @bind="_model.TaxOffice" />
+                </FormField>
+            </div>
+        </DashboardCard>
+
+        <DashboardCard Title="@L.T("settingsCompany.section.address")">
+            <div class="settings-grid">
+                <FormField Label="@L.T("settingsCompany.field.city")" Required="true">
+                    <input type="text" class="gs-input" maxlength="100" @bind="_model.City" />
+                </FormField>
+                <FormField Label="@L.T("settingsCompany.field.citySubdivision")">
+                    <input type="text" class="gs-input" maxlength="100" @bind="_model.CitySubdivision" />
+                </FormField>
+                <FormField Label="@L.T("settingsCompany.field.streetName")">
+                    <input type="text" class="gs-input" maxlength="200" @bind="_model.StreetName" />
+                </FormField>
+                <FormField Label="@L.T("settingsCompany.field.buildingNumber")">
+                    <input type="text" class="gs-input" maxlength="20" @bind="_model.BuildingNumber" />
+                </FormField>
+                <FormField Label="@L.T("settingsCompany.field.postalZone")">
+                    <input type="text"
+                           class="gs-input"
+                           inputmode="numeric"
+                           maxlength="10"
+                           @bind="_model.PostalZone" />
+                </FormField>
+            </div>
+        </DashboardCard>
+
+        @* ÜRN-08: e-Fatura entegratör ayarları yalnızca modül açıkken (Features:EInvoice). *@
+        @if (Features.EInvoice)
+        {
+            <DashboardCard Title="@L.T("settingsCompany.section.integrator")">
+                <div class="settings-grid">
+                    <FormField Label="@L.T("settingsCompany.field.integrator")" Required="true">
+                        <select class="gs-input" @bind="_model.EInvoiceIntegrator">
+                            <option value="Mock">Mock (Test)</option>
+                            <option value="Foriba">Foriba / Sovos</option>
+                            <option value="Uyumsoft">Uyumsoft</option>
+                            <option value="EDM">EDM Bilişim</option>
+                            <option value="DigitalPlanet">Digital Planet</option>
+                        </select>
+                    </FormField>
+                    <FormField Label="@L.T("settingsCompany.field.invoiceSeriesPrefix")" Required="true">
+                        <input type="text" class="gs-input" maxlength="3" minlength="3" @bind="_model.InvoiceSeriesPrefix" />
+                    </FormField>
+                    <FormField Label="@L.T("settingsCompany.field.senderAlias")">
+                        <input type="text" class="gs-input" maxlength="100" placeholder="urn:mail:..." @bind="_model.SenderAlias" />
+                    </FormField>
+                    <FormField Label="@L.T("settingsCompany.field.gatewayBaseUrl")">
+                        <input type="url" class="gs-input" maxlength="500" @bind="_model.GatewayBaseUrl" />
+                    </FormField>
+                    <FormField Label="@L.T("settingsCompany.field.username")">
+                        <input type="text"
+                               class="gs-input"
+                               autocomplete="off"
+                               @bind="_model.Username" />
+                    </FormField>
+                    <FormField Label="@L.T("settingsCompany.field.password")"
+                               HelpText="@L.T("settingsCompany.field.password.placeholder")">
+                        <input type="password"
+                               class="gs-input"
+                               autocomplete="new-password"
+                               @bind="_model.Password" />
+                    </FormField>
+                </div>
+                <div class="settings-stack" style="margin-top: var(--gs-space-3);">
+                    <label class="settings-checkbox">
+                        <input type="checkbox" @bind="_model.IsProduction" />
+                        <span>@L.T("settingsCompany.field.isProduction")</span>
+                    </label>
+                    <div class="gs-form-field__help">@L.T("settingsCompany.field.isProduction.help")</div>
+                </div>
+            </DashboardCard>
+        }
+
+        <div class="settings-actions">
+            <Button Variant="outline" OnClick="HandleTestConnection" Loading="_testing">
+                @(_testing ? L.T("settingsCompany.actions.testing") : L.T("settingsCompany.actions.testConnection"))
+            </Button>
+            <Button Variant="primary" OnClick="HandleSave" Loading="_saving">
+                <ChildContent>@L.T("common.save")</ChildContent>
+            </Button>
+        </div>
+    </div>
+}
+
+@code {
+    private UpdateCompanyProfileRequest _model = new();
+    private bool _loading = true;
+    private bool _saving;
+    private bool _testing;
+    private bool _canAccess;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        // Batch 6 fix#6 — sunucu (CompanyProfileController) yalnızca CanManageCompanyProfile
+        // istiyor; istemci kapısını tam olarak buna hizala. "Umbrella" perm varsayımı
+        // (CanManageSettings/CanAccessSettingsCompany) kaldırıldı çünkü custom-izinli
+        // kullanıcılarda görünür-ama-kaydedilemez (403) dead-end forma yol açıyordu.
+        _canAccess = PermissionService.HasPermission(p => p.CanManageCompanyProfile);
+
+        if (!_canAccess)
+        {
+            _loading = false;
+            return;
+        }
+
+        L.OnLanguageChanged += OnLocalizationChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        try
+        {
+            var profile = await ApiService.GetCompanyProfileAsync();
+            if (profile is { Id: > 0 })
+            {
+                _model = new UpdateCompanyProfileRequest
+                {
+                    TaxNumber = profile.TaxNumber,
+                    CompanyTitle = profile.CompanyTitle,
+                    TaxOffice = profile.TaxOffice,
+                    StreetName = profile.StreetName,
+                    BuildingNumber = profile.BuildingNumber,
+                    CitySubdivision = profile.CitySubdivision,
+                    City = profile.City,
+                    PostalZone = profile.PostalZone,
+                    EInvoiceIntegrator = profile.EInvoiceIntegrator,
+                    SenderAlias = profile.SenderAlias,
+                    GatewayBaseUrl = profile.GatewayBaseUrl,
+                    IsProduction = profile.IsProduction,
+                    InvoiceSeriesPrefix = profile.InvoiceSeriesPrefix
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.company.load", L.T("settingsCompany.error.load")));
+        }
+        finally
+        {
+            _loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleSave()
+    {
+        _saving = true;
+        try
+        {
+            await ApiService.UpdateCompanyProfileAsync(_model);
+            Toasts.Success(L.T("settingsCompany.success.saved"));
+            // Clear password from the in-memory model so it isn't accidentally
+            // re-sent on the next save and isn't exposed in DOM after the
+            // server has rotated it.
+            _model.Password = null;
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.company.save", L.T("settingsCompany.error.save")));
+        }
+        finally
+        {
+            _saving = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleTestConnection()
+    {
+        _testing = true;
+        try
+        {
+            var result = await ApiService.TestCompanyProfileConnectionAsync();
+            if (result?.Success == true)
+            {
+                Toasts.Success(string.IsNullOrEmpty(result.Message)
+                    ? L.T("settingsCompany.success.testOk")
+                    : result.Message);
+            }
+            else
+            {
+                Toasts.Error(string.IsNullOrEmpty(result?.Message)
+                    ? UiErrors.Format(new Exception(), L, "settings.company.test.empty", L.T("settingsCompany.error.testFailed"))
+                    : UiErrors.Format(new Exception(result.Message), L, "settings.company.test.api", L.T("settingsCompany.error.testFailed")));
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "settings.company.test", L.T("settingsCompany.error.testFailed")));
+        }
+        finally
+        {
+            _testing = false;
+            StateHasChanged();
+        }
+    }
+
+    private void OnLocalizationChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        L.OnLanguageChanged -= OnLocalizationChanged;
+    }
+}

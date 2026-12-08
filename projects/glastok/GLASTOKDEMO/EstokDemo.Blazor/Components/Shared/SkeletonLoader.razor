@@ -1,0 +1,93 @@
+@* Skeleton loading placeholder for better UX during data fetching *@
+
+@if (Type == SkeletonType.Text)
+{
+    <div class="gs-skeleton gs-skeleton--text" style="@GetStyle()"></div>
+}
+else if (Type == SkeletonType.TextSmall)
+{
+    <div class="gs-skeleton gs-skeleton--text-sm" style="@GetStyle()"></div>
+}
+else if (Type == SkeletonType.Card)
+{
+    <div class="gs-skeleton gs-skeleton--card" style="@GetStyle()"></div>
+}
+else if (Type == SkeletonType.Avatar)
+{
+    <div class="gs-skeleton gs-skeleton--avatar" style="@GetStyle()"></div>
+}
+else if (Type == SkeletonType.Button)
+{
+    <div class="gs-skeleton gs-skeleton--button" style="@GetStyle()"></div>
+}
+else if (Type == SkeletonType.TableRow)
+{
+    <div class="gs-skeleton--row">
+        @for (int i = 0; i < Columns; i++)
+        {
+            <div class="gs-skeleton--cell"></div>
+        }
+    </div>
+}
+else if (Type == SkeletonType.Table)
+{
+    <div class="gs-table-container">
+        @for (int row = 0; row < Rows; row++)
+        {
+            <div class="gs-skeleton--row">
+                @for (int col = 0; col < Columns; col++)
+                {
+                    <div class="gs-skeleton--cell"></div>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    public enum SkeletonType
+    {
+        Text,
+        TextSmall,
+        Card,
+        Avatar,
+        Button,
+        TableRow,
+        Table
+    }
+
+    [Parameter]
+    public SkeletonType Type { get; set; } = SkeletonType.Text;
+
+    [Parameter]
+    public string? Width { get; set; }
+
+    [Parameter]
+    public string? Height { get; set; }
+
+    [Parameter]
+    public int Columns { get; set; } = 4;
+
+    [Parameter]
+    public int Rows { get; set; } = 5;
+
+    [Parameter]
+    public string? CssClass { get; set; }
+
+    private string GetStyle()
+    {
+        var styles = new List<string>();
+
+        if (!string.IsNullOrEmpty(Width))
+        {
+            styles.Add($"width: {Width}");
+        }
+
+        if (!string.IsNullOrEmpty(Height))
+        {
+            styles.Add($"height: {Height}");
+        }
+
+        return string.Join("; ", styles);
+    }
+}

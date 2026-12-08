@@ -1,0 +1,393 @@
+@page "/categories"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Blazor.Services
+@using EstokDemo.Blazor.Components.Shared
+@using EstokDemo.Shared.Services
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@implements IDisposable
+
+<PageTitle>@L.T("categories.title") - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@L.T("categories.title")"
+           Subtitle="@L.T("categories.subtitle")">
+    <HeaderActions>
+        @if (canEditCategories)
+        {
+            <Button Variant="primary" OnClick="AddCategory" AriaLabel="@L.T("categories.add")" Shortcut="new">
+                <PlusIcon Size="14" />
+                <span style="margin-left:8px;">@L.T("categories.add")</span>
+            </Button>
+        }
+    </HeaderActions>
+    <ChildContent>
+        @if (errorMessage != null)
+        {
+            <AlertBox Variant="danger"
+                      Message="@errorMessage"
+                      Dismissible="true"
+                      CssClass="categories-page__alert" />
+        }
+
+        @if (canViewCategories)
+        {
+        <!-- Filter / Search Bar -->
+        <div class="categories-page__filterbar" role="search">
+            <div class="gs-search-bar__wrapper">
+                <span class="gs-search-bar__icon" aria-hidden="true">
+                    <SearchIcon Size="16" />
+                </span>
+                <input type="search"
+                       class="gs-search-bar__input"
+                       placeholder="@L.T("categories.searchPlaceholder")"
+                       value="@searchTerm"
+                       @oninput="OnSearchInput"
+                       aria-label="@L.T("categories.searchPlaceholder")" />
+                @if (!string.IsNullOrEmpty(searchTerm))
+                {
+                    <button type="button"
+                            class="gs-search-bar__clear"
+                            @onclick="ClearSearch"
+                            aria-label="@L.T("common.close")">
+                        <CloseIcon Size="14" />
+                    </button>
+                }
+            </div>
+            @if (!loading && filteredCount > 0)
+            {
+                <span class="gs-search-bar__count" aria-live="polite">
+                    @filteredCount @L.T("common.result")
+                </span>
+            }
+        </div>
+
+        <!-- Responsive Table -->
+        <ResponsiveTable Items="@pagedItems"
+                         TItem="CategoryDto"
+                         Loading="@loading"
+                         RowKey="@(c => (object)c.Id)"
+                         Caption="@L.T("categories.title")">
+            <Columns>
+                <Column TItem="CategoryDto"
+                        Title="@L.T("categories.col.name")"
+                        Field="@(c => c.Name)" />
+                <Column TItem="CategoryDto"
+                        Title="@L.T("categories.col.description")"
+                        Hide="md">
+                    <Template Context="c">
+                        <span class="categories-page__desc">@(string.IsNullOrEmpty(c.Description) ? "-" : c.Description)</span>
+                    </Template>
+                </Column>
+                <Column TItem="CategoryDto"
+                        Title="@L.T("categories.col.status")"
+                        Width="120px">
+                    <Template Context="c">
+                        <span class="@(c.IsActive ? "gs-badge gs-badge--success" : "gs-badge gs-badge--light")">
+                            @(c.IsActive ? L.T("common.active") : L.T("common.inactive"))
+                        </span>
+                    </Template>
+                </Column>
+                <Column TItem="CategoryDto"
+                        Title="@L.T("categories.col.actions")"
+                        Width="120px"
+                        Align="right">
+                    <Template Context="c">
+                        @if (canEditCategories || canDeleteCategories)
+                        {
+                            <div class="categories-page__actions">
+                                @if (canEditCategories)
+                                {
+                                    <Button Variant="ghost"
+                                            Size="sm"
+                                            OnClick="() => EditCategory(c.Id)"
+                                            AriaLabel="@string.Format(L.T("categories.editAria"), c.Name)"
+                                            Tooltip="@L.T("common.edit")">
+                                        <EditIcon Size="16" />
+                                    </Button>
+                                }
+                                @* Audit quick-win: silme butonu artık CanDeleteCategories'e bağlı
+                                   (eskiden canEdit'e bağlıydı → silme izni olmayan 403 alıyordu). *@
+                                @if (canDeleteCategories)
+                                {
+                                    <Button Variant="ghost"
+                                            Size="sm"
+                                            OnClick="() => DeleteCategory(c.Id)"
+                                            AriaLabel="@string.Format(L.T("categories.deleteAria"), c.Name)"
+                                            Tooltip="@L.T("common.delete")">
+                                        <TrashIcon Size="16" />
+                                    </Button>
+                                }
+                            </div>
+                        }
+                    </Template>
+                </Column>
+            </Columns>
+
+            <MobileCardTemplate Context="c">
+                <div class="categories-page__mc">
+                    <div class="categories-page__mc-head">
+                        <strong class="categories-page__mc-name">@c.Name</strong>
+                        <span class="@(c.IsActive ? "gs-badge gs-badge--success" : "gs-badge gs-badge--light")">
+                            @(c.IsActive ? L.T("common.active") : L.T("common.inactive"))
+                        </span>
+                    </div>
+                    @if (!string.IsNullOrEmpty(c.Description))
+                    {
+                        <p class="categories-page__mc-desc">@c.Description</p>
+                    }
+                    @if (canEditCategories || canDeleteCategories)
+                    {
+                        <div class="categories-page__mc-actions">
+                            @if (canEditCategories)
+                            {
+                                <button type="button"
+                                        class="gs-btn gs-btn--ghost gs-btn--sm"
+                                        @onclick="() => EditCategory(c.Id)"
+                                        aria-label="@string.Format(L.T("categories.editAria"), c.Name)">
+                                    <EditIcon Size="14" />
+                                    <span>@L.T("common.edit")</span>
+                                </button>
+                            }
+                            @if (canDeleteCategories)
+                            {
+                                <button type="button"
+                                        class="gs-btn gs-btn--ghost gs-btn--sm categories-page__mc-delete"
+                                        @onclick="() => DeleteCategory(c.Id)"
+                                        aria-label="@string.Format(L.T("categories.deleteAria"), c.Name)">
+                                    <TrashIcon Size="14" />
+                                    <span>@L.T("common.delete")</span>
+                                </button>
+                            }
+                        </div>
+                    }
+                </div>
+            </MobileCardTemplate>
+
+            <EmptyTemplate>
+                @if (!string.IsNullOrEmpty(searchTerm))
+                {
+                    <EmptyState Variant="search"
+                                Title="@L.T("categories.empty.search.title")"
+                                Description="@L.T("categories.empty.search.desc")">
+                        <Illustration><EmptySearchIllustration /></Illustration>
+                        <PrimaryAction>
+                            <Button Variant="ghost" OnClick="ClearSearch">
+                                @L.T("common.close")
+                            </Button>
+                        </PrimaryAction>
+                    </EmptyState>
+                }
+                else if (canEditCategories)
+                {
+                    <EmptyState Title="@L.T("categories.empty.title")"
+                                Description="@L.T("categories.empty.desc")">
+                        <Illustration><EmptyBoxIllustration /></Illustration>
+                        <PrimaryAction>
+                            <Button Variant="primary" OnClick="AddCategory">
+                                <PlusIcon Size="14" />
+                                <span style="margin-left:8px;">@L.T("categories.add")</span>
+                            </Button>
+                        </PrimaryAction>
+                    </EmptyState>
+                }
+                else
+                {
+                    <EmptyState Title="@L.T("categories.empty.title")"
+                                Description="@L.T("categories.empty.desc")">
+                        <Illustration><EmptyBoxIllustration /></Illustration>
+                    </EmptyState>
+                }
+            </EmptyTemplate>
+        </ResponsiveTable>
+
+        @if (!loading && filteredCount > 0)
+        {
+            <div class="categories-page__pagination">
+                <Pagination CurrentPage="@currentPage"
+                            PageSize="@pageSize"
+                            TotalItems="@filteredCount"
+                            OnPageChanged="OnPageChanged"
+                            OnPageSizeChanged="OnPageSizeChanged" />
+            </div>
+        }
+        }
+    </ChildContent>
+</PageShell>
+
+<ConfirmDialog @ref="_deleteConfirm" Variant="danger" IsProcessing="@_isDeleting" />
+
+@code {
+    private List<CategoryDto> categories = new();
+    private List<CategoryDto> pagedItems = new();
+    private int filteredCount;
+    private bool loading = true;
+    private string? errorMessage;
+    private string searchTerm = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 20;
+
+    private ConfirmDialog _deleteConfirm = default!;
+    private bool _isDeleting;
+
+    private System.Threading.Timer? _debounceTimer;
+    private bool _disposed;
+
+    private bool canViewCategories;
+    private bool canEditCategories;
+    private bool canDeleteCategories;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        canViewCategories = PermissionService.HasPermission(p => p.CanViewCategories);
+        canEditCategories = PermissionService.HasPermission(p => p.CanEditCategories);
+        canDeleteCategories = PermissionService.HasPermission(p => p.CanDeleteCategories);
+
+        if (!canViewCategories)
+        {
+            loading = false;
+            errorMessage = L.T("categories.noPermission");
+            return;
+        }
+
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        try
+        {
+            loading = true;
+            errorMessage = null;
+            StateHasChanged();
+
+            categories = await ApiService.GetCategoriesAsync() ?? new List<CategoryDto>();
+            ApplyFilterAndPage();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = UiErrors.Format(ex, L, "categories.load", L.T("categories.load.error"));
+            categories = new List<CategoryDto>();
+            ApplyFilterAndPage();
+        }
+        finally
+        {
+            loading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void ApplyFilterAndPage()
+    {
+        IEnumerable<CategoryDto> filtered = categories;
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+        {
+            var needle = searchTerm.Trim();
+            filtered = categories.Where(c =>
+                (c.Name?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (c.Description?.Contains(needle, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        var list = filtered.ToList();
+        filteredCount = list.Count;
+
+        // Clamp current page when filter shrinks the result set.
+        var maxPage = Math.Max(1, (int)Math.Ceiling(filteredCount / (double)Math.Max(1, pageSize)));
+        if (currentPage > maxPage) currentPage = maxPage;
+        if (currentPage < 1) currentPage = 1;
+
+        pagedItems = list
+            .Skip((currentPage - 1) * pageSize)
+            .Take(pageSize)
+            .ToList();
+    }
+
+    private void OnSearchInput(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? string.Empty;
+        _debounceTimer?.Dispose();
+        _debounceTimer = new System.Threading.Timer(_ =>
+        {
+            if (_disposed) return;
+            InvokeAsync(() =>
+            {
+                if (_disposed) return;
+                currentPage = 1;
+                ApplyFilterAndPage();
+                StateHasChanged();
+            });
+        }, null, 250, System.Threading.Timeout.Infinite);
+    }
+
+    private void ClearSearch()
+    {
+        searchTerm = string.Empty;
+        currentPage = 1;
+        ApplyFilterAndPage();
+    }
+
+    private void OnPageChanged(int newPage)
+    {
+        currentPage = newPage;
+        ApplyFilterAndPage();
+    }
+
+    private void OnPageSizeChanged(int newSize)
+    {
+        pageSize = newSize;
+        currentPage = 1;
+        ApplyFilterAndPage();
+    }
+
+    private void AddCategory()
+    {
+        if (!canEditCategories) return;
+        Navigation.NavigateTo("/categories/new");
+    }
+
+    private void EditCategory(int id)
+    {
+        if (!canEditCategories) return;
+        Navigation.NavigateTo($"/categories/edit/{id}");
+    }
+
+    private async Task DeleteCategory(int id)
+    {
+        if (!canDeleteCategories) return;
+        var category = categories.FirstOrDefault(c => c.Id == id);
+        if (category == null) return;
+
+        var message = $"'{category.Name}' {L.T("categories.deleteConfirm")}";
+        var confirmed = await _deleteConfirm.ShowAsync(L.T("categories.deleteTitle"), message, "danger");
+        if (!confirmed) return;
+
+        try
+        {
+            _isDeleting = true;
+            StateHasChanged();
+            await ApiService.DeleteCategoryAsync(id);
+            Toasts.Success(L.T("categories.delete.success"));
+            await LoadCategories();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "categories.delete", L.T("categories.delete.error")));
+        }
+        finally
+        {
+            _isDeleting = false;
+            StateHasChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _debounceTimer?.Dispose();
+    }
+}

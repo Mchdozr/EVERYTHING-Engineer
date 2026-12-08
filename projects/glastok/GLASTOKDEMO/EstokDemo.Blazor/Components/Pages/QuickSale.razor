@@ -1,0 +1,806 @@
+@page "/quick-sale"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Blazor.Components.Shared
+@using EstokDemo.Blazor.Services
+@using EstokDemo.Shared.Services
+@using Microsoft.AspNetCore.Components.Web
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+@implements IDisposable
+
+<PageTitle>@L.T("quicksale.title") - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@L.T("quicksale.title")"
+           Subtitle="@L.T("quicksale.subtitle")"
+           HeaderActions="@_headerActions">
+
+    @if (!canUseQuickSale)
+    {
+        <DashboardCard Title="@L.T("quicksale.title")">
+            <EmptyState Title="@L.T("quicksale.title")"
+                        Description="@L.T("quicksale.error.permission")"
+                        IconName="AlertCircleIcon" />
+        </DashboardCard>
+    }
+    else
+    {
+        <div class="qs-layout">
+
+            @* ============= LEFT COLUMN: cart workflow ============= *@
+            <div class="qs-card-stack">
+
+                @* --- Customer + Warehouse --- *@
+                <DashboardCard Title="@L.T("quicksale.section.customer")">
+                    <div class="qs-customer-grid">
+                        <FormField Label="@L.T("quicksale.field.customer")"
+                                   Required="true"
+                                   HasError="@_customerError"
+                                   ErrorMessage="@L.T("quicksale.field.customer.required")">
+                            <SearchableSelect TItem="CustomerDto"
+                                              Items="customers"
+                                              SearchItems="SearchCustomersAsync"
+                                              SelectedItem="selectedCustomer"
+                                              SelectedItemChanged="OnCustomerSelected"
+                                              DisplayText="@(c => c.DisplayName)"
+                                              ItemValue="@(c => c.Id)"
+                                              Placeholder="@L.T("quicksale.field.customer.placeholder")" />
+                        </FormField>
+                        <FormField Label="@L.T("quicksale.field.warehouse")"
+                                   Required="true"
+                                   HasError="@_warehouseError"
+                                   ErrorMessage="@L.T("quicksale.field.warehouse.required")"
+                                   HelpText="@L.T("quicksale.help.warehouse")">
+                            <select class="gs-input" value="@warehouseId" @onchange="OnWarehouseChanged">
+                                <option value="">@L.T("quicksale.field.warehouse.placeholder")</option>
+                                @if (warehouses != null)
+                                {
+                                    @foreach (var w in warehouses)
+                                    {
+                                        <option value="@w.Id">@w.Name</option>
+                                    }
+                                }
+                            </select>
+                        </FormField>
+                    </div>
+                </DashboardCard>
+
+                @* --- Cart card with barcode + product search + items table --- *@
+                <DashboardCard Title="@L.T("quicksale.section.cart")" HeaderActions="@_cartHeaderActions">
+
+                    @* Barcode-friendly focused input — auto-focus + Enter to add *@
+                    <div class="qs-barcode-row">
+                        <input @ref="_barcodeInput"
+                               class="qs-barcode"
+                               type="text"
+                               inputmode="text"
+                               autocomplete="off"
+                               autocapitalize="off"
+                               spellcheck="false"
+                               aria-label="@L.T("quicksale.barcode.label")"
+                               placeholder="@L.T("quicksale.barcode.placeholder")"
+                               maxlength="100"
+                               disabled="@(!canUseQuickSale)"
+                               aria-busy="@(_barcodeQueue.IsDraining ? "true" : "false")"
+                               value="@_barcodeText"
+                               @oninput="OnBarcodeInput"
+                               @onkeydown="HandleBarcodeKeyDown" />
+                    </div>
+                    <p class="qs-barcode-hint">@L.T("quicksale.barcode.placeholder")</p>
+                    @if (_barcodeQueue.IsDraining || _barcodeQueue.Count > 0)
+                    {
+                        <p class="qs-barcode-hint" role="status">@L.T("quicksale.barcode.searching")</p>
+                    }
+
+                    @* Alternative: searchable product picker for non-barcode workflow *@
+                    <div class="qs-product-search">
+                        <SearchableSelect TItem="ProductDto"
+                                          Items="products"
+                                          SearchItems="SearchProductsAsync"
+                                          SelectedItem="selectedProduct"
+                                          SelectedItemChanged="OnProductSelected"
+                                          DisplayText="@(p => $"{p.Code} - {p.Name} ({L.FormatCurrency(p.UnitPrice)})")"
+                                          ItemValue="@(p => p.Id)"
+                                          Placeholder="@L.T("quicksale.field.product.placeholder")">
+                            <ItemTemplate>
+                                <div class="gs-product-option">
+                                    <span class="gs-product-option__code">@context.Code</span>
+                                    <span class="gs-product-option__name">@context.Name</span>
+                                    <span class="gs-product-option__price">@L.FormatCurrency(context.UnitPrice)</span>
+                                </div>
+                            </ItemTemplate>
+                        </SearchableSelect>
+                    </div>
+
+                    @* Cart items — ResponsiveTable handles desktop table + mobile cards *@
+                    <ResponsiveTable TItem="CartItem"
+                                     Items="cartItems"
+                                     RowKey="@(c => (object)c.ProductId)"
+                                     SwitchAtPx="1024">
+                        <Columns>
+                            <Column TItem="CartItem" Title="@L.T("quicksale.col.product")">
+                                <Template Context="line">
+                                    <div>
+                                        <strong>@line.ProductCode</strong> - @line.ProductName
+                                    </div>
+                                    @if (_showLineDetail.Contains(line.ProductId))
+                                    {
+                                        <div class="qs-line-detail-row">
+                                            <label>
+                                                <span>@L.T("quicksale.col.vat")</span>
+                                                <select class="qs-line-input"
+                                                        @bind="line.VatRate" @bind:culture="System.Globalization.CultureInfo.InvariantCulture"
+                                                        @bind:after="RecalcTotals"
+                                                        aria-label="@L.T("quicksale.col.vat")">
+                                                    @foreach (var rate in VatRates.Allowed)
+                                                    {
+                                                        <option value="@rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">%@rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)</option>
+                                                    }
+                                                </select>
+                                            </label>
+                                            <label>
+                                                <span>@L.T("quicksale.col.discount")</span>
+                                                <input type="number"
+                                                       class="qs-line-input"
+                                                       inputmode="decimal"
+                                                       step="0.01"
+                                                       min="0"
+                                                       max="100"
+                                                       @bind="line.DiscountRate"
+                                                       @bind:after="RecalcTotals"
+                                                       aria-label="@L.T("quicksale.col.discount")" />
+                                            </label>
+                                        </div>
+                                    }
+                                </Template>
+                            </Column>
+                            <Column TItem="CartItem" Title="@L.T("quicksale.col.qty")" Width="90px" Align="right">
+                                <Template Context="line">
+                                    <input type="number"
+                                           class="qs-line-input"
+                                           inputmode="@(line.UnitDecimals > 0 ? "decimal" : "numeric")"
+                                           step="@Quantities.Step(line.UnitDecimals)"
+                                           min="@Quantities.Step(line.UnitDecimals)"
+                                           title="@line.UnitSymbol"
+                                           @bind="line.Quantity"
+                                           @bind:after="RecalcTotals"
+                                           aria-label="@L.T("quicksale.col.qty")" />
+                                </Template>
+                            </Column>
+                            <Column TItem="CartItem" Title="@L.T("quicksale.col.unitPrice")" Width="120px" Align="right">
+                                <Template Context="line">
+                                    <input type="number"
+                                           class="qs-line-input"
+                                           inputmode="decimal"
+                                           step="0.01"
+                                           min="0"
+                                           @bind="line.UnitPrice"
+                                           @bind:after="RecalcTotals"
+                                           aria-label="@L.T("quicksale.col.unitPrice")" />
+                                </Template>
+                            </Column>
+                            <Column TItem="CartItem" Title="@L.T("quicksale.col.total")" Width="120px" Align="right">
+                                <Template Context="line">
+                                    <span class="qs-line-total">@L.FormatCurrency(CalcLine(line))</span>
+                                </Template>
+                            </Column>
+                            <Column TItem="CartItem" Title="" Width="110px" Align="right">
+                                <Template Context="line">
+                                    <Button Variant="ghost" Size="sm"
+                                            OnClick="@(() => ToggleLineDetail(line))"
+                                            CssClass="qs-line-detail-toggle"
+                                            AriaLabel="@L.T("quicksale.col.discount")">
+                                        @(_showLineDetail.Contains(line.ProductId) ? "▾" : "▸") @L.T("quicksale.actions.toggleDetail")
+                                    </Button>
+                                    <Button Variant="ghost" Size="sm"
+                                            OnClick="@(() => RemoveItem(line))"
+                                            AriaLabel="@L.T("quicksale.col.remove")"
+                                            Tooltip="@L.T("quicksale.col.remove")">
+                                        <TrashIcon Size="16" />
+                                    </Button>
+                                </Template>
+                            </Column>
+                        </Columns>
+                        <MobileCardTemplate Context="line">
+                            <div class="qs-mobile-card">
+                                <div class="qs-mobile-card__head">
+                                    <div class="qs-mobile-card__title">
+                                        <strong>@line.ProductName</strong>
+                                        <small>@line.ProductCode</small>
+                                    </div>
+                                    <Button Variant="ghost" Size="sm"
+                                            OnClick="@(() => RemoveItem(line))"
+                                            AriaLabel="@L.T("quicksale.col.remove")"
+                                            Tooltip="@L.T("quicksale.col.remove")">
+                                        <TrashIcon Size="16" />
+                                    </Button>
+                                </div>
+                                <div class="qs-mobile-card__row">
+                                    <label for="@($"qs-qty-{line.ProductId}")">@L.T("quicksale.col.qty")</label>
+                                    <input id="@($"qs-qty-{line.ProductId}")"
+                                           type="number"
+                                           class="qs-line-input"
+                                           inputmode="@(line.UnitDecimals > 0 ? "decimal" : "numeric")"
+                                           step="@Quantities.Step(line.UnitDecimals)"
+                                           min="@Quantities.Step(line.UnitDecimals)"
+                                           title="@line.UnitSymbol"
+                                           @bind="line.Quantity"
+                                           @bind:after="RecalcTotals" />
+                                </div>
+                                <div class="qs-mobile-card__row">
+                                    <label for="@($"qs-price-{line.ProductId}")">@L.T("quicksale.col.unitPrice")</label>
+                                    <input id="@($"qs-price-{line.ProductId}")"
+                                           type="number"
+                                           class="qs-line-input"
+                                           inputmode="decimal"
+                                           step="0.01"
+                                           min="0"
+                                           @bind="line.UnitPrice"
+                                           @bind:after="RecalcTotals" />
+                                </div>
+                                @if (_showLineDetail.Contains(line.ProductId))
+                                {
+                                    <div class="qs-mobile-card__row">
+                                        <label for="@($"qs-vat-{line.ProductId}")">@L.T("quicksale.col.vat")</label>
+                                        <select id="@($"qs-vat-{line.ProductId}")"
+                                                class="qs-line-input"
+                                                @bind="line.VatRate" @bind:culture="System.Globalization.CultureInfo.InvariantCulture"
+                                                @bind:after="RecalcTotals">
+                                            @foreach (var rate in VatRates.Allowed)
+                                            {
+                                                <option value="@rate.ToString(System.Globalization.CultureInfo.InvariantCulture)">%@rate.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)</option>
+                                            }
+                                        </select>
+                                    </div>
+                                    <div class="qs-mobile-card__row">
+                                        <label for="@($"qs-disc-{line.ProductId}")">@L.T("quicksale.col.discount")</label>
+                                        <input id="@($"qs-disc-{line.ProductId}")"
+                                               type="number"
+                                               class="qs-line-input"
+                                               inputmode="decimal"
+                                               step="0.01"
+                                               min="0"
+                                               max="100"
+                                               @bind="line.DiscountRate"
+                                               @bind:after="RecalcTotals" />
+                                    </div>
+                                }
+                                <div class="qs-mobile-card__row">
+                                    <span>@L.T("quicksale.col.total")</span>
+                                    <span class="qs-line-total">@L.FormatCurrency(CalcLine(line))</span>
+                                </div>
+                                <Button Variant="ghost" Size="sm"
+                                        OnClick="@(() => ToggleLineDetail(line))"
+                                        CssClass="qs-line-detail-toggle">
+                                    @(_showLineDetail.Contains(line.ProductId) ? L.T("quicksale.actions.optionalHide") : "KDV / İskonto")
+                                </Button>
+                            </div>
+                        </MobileCardTemplate>
+                        <EmptyTemplate>
+                            <EmptyState IconName="PackageIcon"
+                                        Title="@L.T("quicksale.cart.empty.title")"
+                                        Description="@L.T("quicksale.cart.empty.desc")" />
+                        </EmptyTemplate>
+                    </ResponsiveTable>
+                </DashboardCard>
+
+                @* --- Optional: due date + notes (collapsible) --- *@
+                <DashboardCard Title="@L.T("quicksale.section.optional")" HeaderActions="@_optionalHeaderActions">
+                    @if (_showOptional)
+                    {
+                        <div class="qs-optional-grid">
+                            <FormField Label="@L.T("quicksale.field.dueDate")"
+                                       HelpText="@L.T("quicksale.help.dueDate")">
+                                <input type="date"
+                                       class="gs-input"
+                                       @bind="dueDate"
+                                       aria-label="@L.T("quicksale.field.dueDate")" />
+                            </FormField>
+                            <FormField Label="@L.T("quicksale.field.notes")">
+                                <textarea class="gs-input"
+                                          rows="2"
+                                          placeholder="@L.T("quicksale.placeholder.notes")"
+                                          @bind="notes"
+                                          aria-label="@L.T("quicksale.field.notes")"></textarea>
+                            </FormField>
+                        </div>
+                    }
+                </DashboardCard>
+            </div>
+
+            @* ============= RIGHT COLUMN: sticky desktop summary ============= *@
+            <aside class="qs-summary qs-summary--desktop">
+                <DashboardCard Title="@L.T("quicksale.totals.grand")">
+                    <div class="qs-summary__row">
+                        <span>@L.T("quicksale.totals.subtotal")</span>
+                        <span>@L.FormatCurrency(subTotal)</span>
+                    </div>
+                    @if (discountTotal > 0)
+                    {
+                        <div class="qs-summary__row qs-summary__row--discount">
+                            <span>@L.T("quicksale.totals.discount")</span>
+                            <span>-@L.FormatCurrency(discountTotal)</span>
+                        </div>
+                    }
+                    <div class="qs-summary__row">
+                        <span>@L.T("quicksale.totals.vat")</span>
+                        <span>@L.FormatCurrency(vatTotal)</span>
+                    </div>
+
+                    @{
+                        var vatGroups = cartItems.GroupBy(i => i.VatRate).Where(g => g.Any()).OrderBy(g => g.Key).ToList();
+                    }
+                    @if (vatGroups.Count > 1)
+                    {
+                        <div class="qs-summary__vat-breakdown">
+                            @foreach (var g in vatGroups)
+                            {
+                                var vat = g.Sum(i => CalcVatAmount(i));
+                                <div class="qs-summary__vat-row">
+                                    <span>@L.T("quicksale.col.vat") %@g.Key</span>
+                                    <span>@L.FormatCurrency(vat)</span>
+                                </div>
+                            }
+                        </div>
+                    }
+
+                    <div class="qs-summary__row qs-summary__row--grand">
+                        <span>@L.T("quicksale.totals.grand")</span>
+                        <span>@L.FormatCurrency(grandTotal)</span>
+                    </div>
+
+                    <Button Variant="primary"
+                            Size="lg"
+                            FullWidth="true"
+                            CssClass="qs-checkout-btn"
+                            Loading="@saving"
+                            Disabled="@(!CanSubmit)"
+                            OnClick="ShowConfirmDialog">
+                        @L.T("quicksale.actions.checkout")
+                    </Button>
+                </DashboardCard>
+            </aside>
+        </div>
+
+        @* Mobile bottom-bar CTA (sticky) *@
+        <div class="qs-mobile-bar qs-summary--mobile" role="region" aria-label="@L.T("quicksale.totals.grand")">
+            <div class="qs-mobile-bar__totals">
+                <span class="qs-mobile-bar__label">@L.T("quicksale.totals.grand")</span>
+                <span class="qs-mobile-bar__amount">@L.FormatCurrency(grandTotal)</span>
+            </div>
+            <Button Variant="primary"
+                    Size="lg"
+                    CssClass="qs-mobile-bar__cta"
+                    Loading="@saving"
+                    Disabled="@(!CanSubmit)"
+                    OnClick="ShowConfirmDialog">
+                @L.T("quicksale.actions.checkout")
+            </Button>
+        </div>
+
+        @* Spacer so mobile content doesn't slip behind the bottom bar *@
+        <div class="qs-page-bottom-spacer" aria-hidden="true"></div>
+    }
+</PageShell>
+
+@* Checkout confirmation *@
+<ConfirmDialog IsVisible="showConfirm"
+               Title="@L.T("quicksale.checkout.confirm.title")"
+               Message="@L.T("quicksale.checkout.confirm.message")"
+               ConfirmText="@L.T("quicksale.checkout.confirm.confirm")"
+               CancelText="@L.T("common.cancel")"
+               OnConfirmed="ConfirmSale"
+               OnCancelled="() => showConfirm = false">
+    <Details>
+        <div class="qs-confirm-row">
+            <span>@L.T("quicksale.confirm.customer")</span>
+            <strong>@selectedCustomer?.DisplayName</strong>
+        </div>
+        <div class="qs-confirm-row">
+            <span>@L.T("quicksale.confirm.itemCount")</span>
+            <strong>@cartItems.Count</strong>
+        </div>
+        @if (dueDate.HasValue)
+        {
+            <div class="qs-confirm-row">
+                <span>@L.T("quicksale.confirm.dueDate")</span>
+                <strong>@TurkeyTime.FormatTurkeyDate(dueDate.Value)</strong>
+            </div>
+        }
+        <div class="qs-confirm-row qs-confirm-row--total">
+            <span>@L.T("quicksale.confirm.total")</span>
+            <span>@L.FormatCurrency(grandTotal)</span>
+        </div>
+    </Details>
+</ConfirmDialog>
+
+@* Exit / cancel confirmation (only when cart not empty) *@
+<ConfirmDialog @ref="_exitConfirm"
+               Title="@L.T("quicksale.exit.confirm.title")"
+               Message="@L.T("quicksale.exit.confirm.message")"
+               ConfirmText="@L.T("quicksale.actions.exit")"
+               CancelText="@L.T("common.cancel")"
+               Variant="danger" />
+
+@code {
+    private List<CustomerDto> customers = [];
+    private CustomerDto? selectedCustomer;
+    private List<ProductDto> products = [];
+    private ProductDto? selectedProduct;
+    private List<WarehouseDto>? warehouses;
+    private List<CartItem> cartItems = new();
+    private int customerId;
+    private string? warehouseId;
+    private DateTime? dueDate;
+    private string? notes;
+    private decimal subTotal, vatTotal, discountTotal, grandTotal;
+    private bool saving;
+    private string? _checkoutKey;
+    private string? _checkoutFingerprint;
+    private bool showConfirm;
+    private bool canUseQuickSale = true;
+
+    // POS UX state
+    private string _barcodeText = string.Empty;
+    private ElementReference _barcodeInput;
+    private bool _shouldFocusBarcode = true;
+    private bool _customerError;
+    private bool _warehouseError;
+    private bool _showOptional;
+    private readonly HashSet<int> _showLineDetail = new();
+    private ConfirmDialog? _exitConfirm;
+    private readonly BarcodeScanQueue _barcodeQueue = new();
+    private readonly CancellationTokenSource _barcodeLookupCancellation = new();
+
+    private RenderFragment _headerActions => __builder =>
+    {
+        <Button Variant="ghost" Size="md" OnClick="HandleExit">
+            @L.T("quicksale.actions.exit")
+        </Button>
+    };
+
+    private RenderFragment _cartHeaderActions => __builder =>
+    {
+        <span class="gs-badge">
+            @L.T("quicksale.totals.itemCount").Replace("{count}", cartItems.Count.ToString())
+        </span>
+    };
+
+    private RenderFragment _optionalHeaderActions => __builder =>
+    {
+        <button type="button"
+                class="qs-optional-toggle"
+                @onclick="() => _showOptional = !_showOptional">
+            @(_showOptional ? L.T("quicksale.actions.optionalHide") : L.T("quicksale.actions.optionalToggle"))
+        </button>
+    };
+
+    // Depo sunucu tarafında zorunlu (InvoiceService.CreateAndIssueInvoiceAsync);
+    // istemci doğrulamasını sunucuya hizala ki kullanıcı geç server reddiyle şaşırmasın.
+    private bool CanSubmit => !saving && cartItems.Any() && customerId > 0
+        && !string.IsNullOrEmpty(warehouseId) && canUseQuickSale;
+
+    private class CartItem
+    {
+        public int ProductId { get; set; }
+        public string ProductCode { get; set; } = "";
+        public string ProductName { get; set; } = "";
+        public decimal Quantity { get; set; } = 1;
+        // FON-18: ürünün birimi (miktar alanının adımı ve gösterim).
+        public string UnitSymbol { get; set; } = "adet";
+        public int UnitDecimals { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal VatRate { get; set; } = VatRates.Default;
+        public decimal DiscountRate { get; set; }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        canUseQuickSale = PermissionService.HasPermission(p => p.CanUseQuickSale);
+        if (!canUseQuickSale)
+        {
+            return;
+        }
+
+        warehouses = (await ApiService.GetWarehousesAsync())?.ToList();
+    }
+
+    private async Task<IEnumerable<CustomerDto>> SearchCustomersAsync(
+        string term,
+        CancellationToken cancellationToken)
+        => await ApiService.SearchCustomersAsync(term, 30, cancellationToken);
+
+    private async Task<IEnumerable<ProductDto>> SearchProductsAsync(
+        string term,
+        CancellationToken cancellationToken)
+        => await ApiService.SearchProductsAsync(term, 30, cancellationToken);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Re-focus the barcode input after every render that requested it (initial
+        // load and after every successful scan). Wrap in try/catch because the
+        // element may not exist when the permission gate hides the layout.
+        if (_shouldFocusBarcode && canUseQuickSale)
+        {
+            _shouldFocusBarcode = false;
+            try
+            {
+                await _barcodeInput.FocusAsync();
+            }
+            catch
+            {
+                // ignore — element not yet rendered or page unmounting
+            }
+        }
+    }
+
+    private void OnCustomerSelected(CustomerDto? customer)
+    {
+        selectedCustomer = customer;
+        customerId = customer?.Id ?? 0;
+        if (customerId > 0)
+        {
+            _customerError = false;
+        }
+    }
+
+    private void OnWarehouseChanged(ChangeEventArgs e)
+    {
+        warehouseId = e.Value?.ToString();
+        if (!string.IsNullOrEmpty(warehouseId))
+        {
+            _warehouseError = false;
+        }
+    }
+
+    private void OnProductSelected(ProductDto? product)
+    {
+        if (product == null) return;
+        AddProductLine(product);
+        selectedProduct = null;
+        _shouldFocusBarcode = true;
+    }
+
+    private void AddProductLine(ProductDto product)
+    {
+        var existing = cartItems.FirstOrDefault(c => c.ProductId == product.Id);
+        if (existing != null)
+        {
+            existing.Quantity++;
+        }
+        else
+        {
+            cartItems.Add(new CartItem
+            {
+                ProductId = product.Id,
+                ProductCode = product.Code,
+                ProductName = product.Name,
+                UnitPrice = product.UnitPrice,
+                UnitSymbol = product.UnitSymbol,
+                UnitDecimals = product.UnitDecimals,
+                Quantity = 1,
+                VatRate = VatRates.Default
+            });
+        }
+        RecalcTotals();
+    }
+
+    private void OnBarcodeInput(ChangeEventArgs e)
+    {
+        _barcodeText = e.Value?.ToString() ?? string.Empty;
+        if (_barcodeText.Length > 100)
+            _barcodeText = _barcodeText[..100];
+    }
+
+    private async Task HandleBarcodeKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key != "Enter") return;
+        if (!canUseQuickSale) return;
+        var code = _barcodeText.Trim();
+        if (string.IsNullOrWhiteSpace(code)) return;
+
+        if (!_barcodeQueue.TryEnqueue(code, out var overflow))
+        {
+            if (overflow)
+                Toasts.Warning(L.T("quicksale.barcode.queueFull"));
+            return;
+        }
+
+        _barcodeText = string.Empty;
+        _shouldFocusBarcode = true;
+        await _barcodeQueue.DrainAsync(TryAddByBarcode, _barcodeLookupCancellation.Token);
+        StateHasChanged();
+    }
+
+    private async Task TryAddByBarcode(string code)
+    {
+        if (!canUseQuickSale)
+            return;
+
+        try
+        {
+            var product = await ApiService.GetProductByBarcodeAsync(code, _barcodeLookupCancellation.Token);
+            if (product == null)
+            {
+                Toasts.Warning(L.T("quicksale.barcode.notFound").Replace("{code}", code));
+                return;
+            }
+
+            if (products.All(existing => existing.Id != product.Id))
+                products.Add(product);
+
+            AddProductLine(product);
+            Toasts.Success(L.T("quicksale.barcode.added").Replace("{name}", product.Name));
+        }
+        catch (OperationCanceledException) when (_barcodeLookupCancellation.IsCancellationRequested)
+        {
+        }
+        catch (HttpRequestException ex)
+        {
+            Toasts.Error($"Barkod sorgulanamadı: {ex.Message}");
+        }
+    }
+
+    public void Dispose()
+    {
+        _barcodeLookupCancellation.Cancel();
+        _barcodeLookupCancellation.Dispose();
+    }
+
+    private void RemoveItem(CartItem line)
+    {
+        cartItems.Remove(line);
+        _showLineDetail.Remove(line.ProductId);
+        RecalcTotals();
+        _shouldFocusBarcode = true;
+    }
+
+    private void ToggleLineDetail(CartItem line)
+    {
+        if (!_showLineDetail.Add(line.ProductId))
+        {
+            _showLineDetail.Remove(line.ProductId);
+        }
+    }
+
+    private void RecalcTotals()
+    {
+        subTotal = cartItems.Sum(i => i.Quantity * i.UnitPrice);
+        discountTotal = cartItems.Sum(i => i.Quantity * i.UnitPrice * (i.DiscountRate / 100m));
+        vatTotal = cartItems.Sum(i => CalcVatAmount(i));
+        grandTotal = subTotal - discountTotal + vatTotal;
+    }
+
+    private decimal CalcVatAmount(CartItem item)
+    {
+        var b = item.Quantity * item.UnitPrice;
+        var d = b * (item.DiscountRate / 100m);
+        return (b - d) * (item.VatRate / 100m);
+    }
+
+    private decimal CalcLine(CartItem item)
+    {
+        var b = item.Quantity * item.UnitPrice;
+        var d = b * (item.DiscountRate / 100m);
+        return b - d + (b - d) * (item.VatRate / 100m);
+    }
+
+    private void ShowConfirmDialog()
+    {
+        if (!canUseQuickSale) return;
+        if (customerId == 0)
+        {
+            _customerError = true;
+            Toasts.Warning(L.T("quicksale.field.customer.required"));
+            return;
+        }
+        if (string.IsNullOrEmpty(warehouseId))
+        {
+            _warehouseError = true;
+            Toasts.Warning(L.T("quicksale.field.warehouse.required"));
+            return;
+        }
+        if (!cartItems.Any())
+        {
+            Toasts.Warning(L.T("quicksale.error.cartEmpty"));
+            return;
+        }
+        showConfirm = true;
+    }
+
+    private async Task ConfirmSale()
+    {
+        showConfirm = false;
+        await CompleteSale();
+    }
+
+    private async Task CompleteSale()
+    {
+        if (!canUseQuickSale) return;
+        if (customerId == 0)
+        {
+            _customerError = true;
+            Toasts.Warning(L.T("quicksale.field.customer.required"));
+            return;
+        }
+        if (string.IsNullOrEmpty(warehouseId))
+        {
+            _warehouseError = true;
+            Toasts.Warning(L.T("quicksale.field.warehouse.required"));
+            return;
+        }
+        if (!cartItems.Any())
+        {
+            Toasts.Warning(L.T("quicksale.error.cartEmpty"));
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            int? whId = string.IsNullOrEmpty(warehouseId) ? null : int.Parse(warehouseId);
+
+            var dto = new CreateInvoiceDto
+            {
+                CustomerId = customerId,
+                WarehouseId = whId,
+                DueDate = dueDate,
+                Notes = notes,
+                Items = cartItems.Select(c => new CreateInvoiceItemDto
+                {
+                    ProductId = c.ProductId,
+                    Quantity = c.Quantity,
+                    UnitPrice = c.UnitPrice,
+                    VatRate = c.VatRate,
+                    DiscountRate = c.DiscountRate
+                }).ToList()
+            };
+
+            // UI-02: oluştur + kes tek istekte ve tek transaction'da; stok yetersizse sahipsiz taslak kalmaz
+            // ve API'nin "Yetersiz stok: <ürün>" mesajı gösterilir.
+            // FON-06: aynı sepetin tekrar gönderiminde (ör. bağlantı koptu, satış aslında tamamlandı)
+            // aynı anahtar gider; sunucu ikinci satış açmak yerine ilk faturayı döner.
+            var fingerprint = System.Text.Json.JsonSerializer.Serialize(dto);
+            if (_checkoutKey == null || fingerprint != _checkoutFingerprint)
+            {
+                _checkoutKey = Guid.NewGuid().ToString("N");
+                _checkoutFingerprint = fingerprint;
+            }
+
+            var invoice = await ApiService.QuickSaleCheckoutAsync(dto, _checkoutKey);
+            if (invoice != null)
+            {
+                _checkoutKey = null;
+                _checkoutFingerprint = null;
+                Toasts.Success(L.T("quicksale.success").Replace("{number}", invoice.InvoiceNumber));
+
+                cartItems.Clear();
+                _showLineDetail.Clear();
+                notes = null;
+                dueDate = null;
+                RecalcTotals();
+                _shouldFocusBarcode = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "quicksale.action"));
+        }
+        saving = false;
+    }
+
+    private async Task HandleExit()
+    {
+        if (cartItems.Any() && _exitConfirm != null)
+        {
+            var confirmed = await _exitConfirm.ShowAsync();
+            if (!confirmed) return;
+        }
+        Navigation.NavigateTo("/");
+    }
+}

@@ -1,0 +1,102 @@
+.error-page {
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: var(--gs-space-6);
+    background: var(--gs-bg);
+}
+
+.error-page__content {
+    max-width: 480px;
+    width: 100%;
+    text-align: center;
+    padding: var(--gs-space-8) var(--gs-space-6);
+    background: var(--gs-bg-elevated);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-lg);
+    box-shadow: var(--gs-shadow-md);
+}
+
+.error-page__icon {
+    color: var(--gs-danger);
+    margin-bottom: var(--gs-space-4);
+    display: flex;
+    justify-content: center;
+}
+
+/* Branded illustration wrapper — replaces the small AlertCircleIcon with
+   a 280px hand-drawn unplugged-cable illustration.
+   Inherits color via currentColor → adapts to theme. */
+.error-page__illustration {
+    display: flex;
+    justify-content: center;
+    width: 100%;
+    margin: 0 auto var(--gs-space-5) auto;
+    color: var(--gs-text-muted);
+}
+
+.error-page__illustration ::deep .gs-illustration {
+    width: clamp(200px, 70%, 280px);
+    height: auto;
+}
+
+.error-page__title {
+    font-size: var(--gs-text-2xl);
+    font-weight: 700;
+    color: var(--gs-text);
+    margin: 0 0 var(--gs-space-3) 0;
+    font-family: var(--gs-font-heading);
+}
+
+.error-page__message {
+    font-size: var(--gs-text-base);
+    color: var(--gs-text-muted);
+    margin: 0 0 var(--gs-space-6) 0;
+    line-height: 1.6;
+}
+
+.error-page__requestId {
+    background: var(--gs-bg);
+    border: 1px solid var(--gs-border);
+    border-radius: var(--gs-radius-md);
+    padding: var(--gs-space-3) var(--gs-space-4);
+    margin: var(--gs-space-4) 0 var(--gs-space-2) 0;
+    font-size: var(--gs-text-sm);
+    text-align: left;
+}
+
+.error-page__requestId code {
+    font-family: var(--gs-font-mono);
+    font-size: var(--gs-text-xs);
+    color: var(--gs-text);
+    word-break: break-all;
+}
+
+.error-page__hint {
+    font-size: var(--gs-text-xs);
+    color: var(--gs-text-muted);
+    margin: 0 0 var(--gs-space-6) 0;
+}
+
+.error-page__actions {
+    display: flex;
+    gap: var(--gs-space-3);
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+@media (max-width: 480px) {
+    .error-page__title {
+        font-size: var(--gs-text-xl);
+    }
+
+    .error-page__actions {
+        flex-direction: column;
+        width: 100%;
+    }
+
+    .error-page__illustration ::deep .gs-illustration {
+        width: clamp(180px, 80%, 220px);
+    }
+}

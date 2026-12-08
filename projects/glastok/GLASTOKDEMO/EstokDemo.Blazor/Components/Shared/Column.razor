@@ -1,0 +1,95 @@
+@*
+    Column<TItem> — child component used inside <ResponsiveTable>'s <Columns> slot.
+
+    Registers itself with the parent ResponsiveTable via cascading parameter pattern
+    (same pattern documented in claudedocs/ui-audit-2026-05-11/03-shared-components.md
+    "Tabs" sketch). It does not render anything on its own — it only contributes a
+    ColumnDefinition to the parent which uses it during table render.
+
+    Usage (inside <ResponsiveTable>):
+        <Columns>
+            <Column TItem="CustomerDto" Title="Ad" Field="@(c => c.Name)" />
+            <Column TItem="CustomerDto" Title="Telefon" Align="right" />
+        </Columns>
+
+    Notes:
+    - TItem must match the parent ResponsiveTable's TItem.
+    - Field OR Template must be supplied. Template wins if both are set.
+    - Hide accepts "sm" | "md" | "lg" — column hides at that breakpoint and below.
+*@
+@typeparam TItem
+@implements IDisposable
+
+@code {
+    /// <summary>Column header label (rendered inside &lt;th&gt;).</summary>
+    [Parameter] public string Title { get; set; } = string.Empty;
+
+    /// <summary>Simple value extractor; rendered as text. Ignored if Template is set.</summary>
+    [Parameter] public Func<TItem, object?>? Field { get; set; }
+
+    /// <summary>Custom cell renderer. Wins over Field when both set.</summary>
+    [Parameter] public RenderFragment<TItem>? Template { get; set; }
+
+    /// <summary>"left" | "center" | "right". Default "left".</summary>
+    [Parameter] public string Align { get; set; } = "left";
+
+    /// <summary>Optional explicit CSS width (e.g. "120px", "20%").</summary>
+    [Parameter] public string? Width { get; set; }
+
+    /// <summary>"sm" | "md" | "lg" — hides at that breakpoint and below.</summary>
+    [Parameter] public string? Hide { get; set; }
+
+    /// <summary>Whether this column header is clickable to toggle sort.</summary>
+    [Parameter] public bool Sortable { get; set; } = false;
+
+    /// <summary>Sort key passed back via OnSortChanged on the parent table.</summary>
+    [Parameter] public string? SortKey { get; set; }
+
+    [CascadingParameter] private IColumnRegistry<TItem>? Registry { get; set; }
+
+    private ColumnDefinition<TItem>? _definition;
+
+    protected override void OnParametersSet()
+    {
+        if (Registry is null)
+        {
+            return;
+        }
+
+        bool isNewColumn = _definition is null;
+
+        if (isNewColumn)
+        {
+            _definition = new ColumnDefinition<TItem>();
+        }
+
+        _definition!.Title = Title;
+        _definition.Field = Field;
+        _definition.Template = Template;
+        _definition.Align = Align;
+        _definition.Width = Width;
+        _definition.Hide = Hide;
+        _definition.Sortable = Sortable;
+        _definition.SortKey = SortKey;
+
+        // CRITICAL: Only register + notify on FIRST initialization. Calling
+        // NotifyChanged on every OnParametersSet creates an infinite render loop:
+        //   parent re-render → child OnParametersSet → NotifyChanged →
+        //   parent StateHasChanged → parent re-render → ... (CPU 100%, OOM)
+        // Subsequent prop changes are picked up via the in-place mutation above
+        // and reflected in the next natural render cycle.
+        if (isNewColumn)
+        {
+            Registry.Register(_definition);
+            Registry.NotifyChanged();
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_definition is not null && Registry is not null)
+        {
+            Registry.Unregister(_definition);
+        }
+    }
+}

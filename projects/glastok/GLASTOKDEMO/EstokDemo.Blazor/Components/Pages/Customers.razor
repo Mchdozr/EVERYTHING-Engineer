@@ -1,0 +1,302 @@
+@page "/customers"
+@layout MainLayout
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject ToastService Toasts
+
+<PageTitle>@L.T("customers.title") - Stok Yönetim Sistemi</PageTitle>
+
+@if (!canViewCustomers)
+{
+    <PageShell Title="@L.T("customers.title")" Subtitle="@L.T("customers.subtitle")">
+        <EmptyState Title="@L.T("customers.title")"
+                    Description="@L.T("common.unexpectedError")"
+                    IconName="AlertCircleIcon" />
+    </PageShell>
+}
+else
+{
+    <PageShell Title="@L.T("customers.title")"
+               Subtitle="@L.T("customers.subtitle")"
+               HeaderActions="@_headerActions">
+
+        @* Filter bar — search + future filters *@
+        <div class="customers-filters">
+            <input class="gs-input customers-filters__search"
+                   type="search"
+                   inputmode="search"
+                   placeholder="@L.T("customers.search.placeholder")"
+                   @bind="searchTerm"
+                   @bind:event="oninput"
+                   @onkeydown="HandleSearchKeyDown"
+                   aria-label="@L.T("customers.search.placeholder")" />
+            <Button Variant="primary" OnClick="Search">@L.T("customers.search.button")</Button>
+            @if (!string.IsNullOrEmpty(searchTerm))
+            {
+                <Button Variant="ghost" OnClick="ClearSearch">@L.T("common.clear")</Button>
+            }
+        </div>
+
+        <ResponsiveTable Items="customers"
+                         TItem="CustomerDto"
+                         Loading="loading"
+                         RowKey="@(c => (object)c.Id)"
+                         SwitchAtPx="768">
+            <Columns>
+                <Column TItem="CustomerDto" Title="@L.T("customers.col.name")" Field="@(c => (object?)c.Name)" />
+                <Column TItem="CustomerDto" Title="@L.T("customers.col.company")" Hide="md">
+                    <Template Context="c">@(string.IsNullOrEmpty(c.CompanyName) ? "-" : c.CompanyName)</Template>
+                </Column>
+                <Column TItem="CustomerDto" Title="@L.T("customers.col.email")" Hide="lg">
+                    <Template Context="c">@(string.IsNullOrEmpty(c.Email) ? "-" : c.Email)</Template>
+                </Column>
+                <Column TItem="CustomerDto" Title="@L.T("customers.col.phone")" Hide="md">
+                    <Template Context="c">@(string.IsNullOrEmpty(c.Phone) ? "-" : c.Phone)</Template>
+                </Column>
+                <Column TItem="CustomerDto" Title="@L.T("customers.col.city")" Hide="lg">
+                    <Template Context="c">@(string.IsNullOrEmpty(c.City) ? "-" : c.City)</Template>
+                </Column>
+                <Column TItem="CustomerDto" Title="@L.T("customers.col.status")" Width="100px">
+                    <Template Context="c">
+                        <span class="@(c.IsActive ? "gs-badge gs-badge--success" : "gs-badge gs-badge--light")">
+                            @L.T(c.IsActive ? "status.active" : "status.inactive")
+                        </span>
+                    </Template>
+                </Column>
+                <Column TItem="CustomerDto" Title="" Width="120px" Align="right">
+                    <Template Context="c">
+                        <div class="customers-actions">
+                            @if (canEditCustomers)
+                            {
+                                <Button Variant="ghost" Size="sm" OnClick="@(() => Edit(c))" AriaLabel="@L.T("common.edit")" Tooltip="@L.T("common.edit")">
+                                    <EditIcon Size="16" />
+                                </Button>
+                            }
+                            @if (canDeleteCustomers)
+                            {
+                                <Button Variant="ghost" Size="sm" OnClick="@(() => ConfirmDelete(c))" AriaLabel="@L.T("common.delete")" Tooltip="@L.T("common.delete")">
+                                    <TrashIcon Size="16" />
+                                </Button>
+                            }
+                        </div>
+                    </Template>
+                </Column>
+            </Columns>
+            <MobileCardTemplate Context="c">
+                <div class="customers-mc">
+                    <div class="customers-mc__main">
+                        <strong>@c.Name</strong>
+                        @if (!string.IsNullOrEmpty(c.CompanyName))
+                        {
+                            <span class="customers-mc__company">@c.CompanyName</span>
+                        }
+                    </div>
+                    <div class="customers-mc__meta">
+                        @if (!string.IsNullOrEmpty(c.Phone))
+                        {
+                            <span>@c.Phone</span>
+                        }
+                        @if (!string.IsNullOrEmpty(c.Email))
+                        {
+                            <span>@c.Email</span>
+                        }
+                        @if (!string.IsNullOrEmpty(c.City))
+                        {
+                            <span>@c.City</span>
+                        }
+                    </div>
+                    <div class="customers-mc__footer">
+                        <span class="@(c.IsActive ? "gs-badge gs-badge--success" : "gs-badge gs-badge--light")">
+                            @L.T(c.IsActive ? "status.active" : "status.inactive")
+                        </span>
+                        <div class="customers-mc__actions">
+                            @if (canEditCustomers)
+                            {
+                                <Button Variant="ghost" Size="sm" OnClick="@(() => Edit(c))">@L.T("common.edit")</Button>
+                            }
+                            @if (canDeleteCustomers)
+                            {
+                                <Button Variant="ghost" Size="sm" OnClick="@(() => ConfirmDelete(c))">@L.T("common.delete")</Button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </MobileCardTemplate>
+            <EmptyTemplate>
+                <EmptyState Title="@(string.IsNullOrEmpty(searchTerm) ? L.T("customers.empty.title") : L.T("customers.empty.search.title"))"
+                            Description="@(string.IsNullOrEmpty(searchTerm) ? L.T("customers.empty.desc") : L.T("customers.empty.search.desc"))"
+                            Variant="@(string.IsNullOrEmpty(searchTerm) ? "default" : "search")">
+                    <Illustration>
+                        @if (string.IsNullOrEmpty(searchTerm))
+                        {
+                            <EmptyBoxIllustration />
+                        }
+                        else
+                        {
+                            <EmptySearchIllustration />
+                        }
+                    </Illustration>
+                    <PrimaryAction>
+                        @if (string.IsNullOrEmpty(searchTerm))
+                        {
+                            @if (canEditCustomers)
+                            {
+                                <Button Variant="primary" OnClick="AddNew">@L.T("customers.empty.add")</Button>
+                            }
+                        }
+                        else
+                        {
+                            <Button Variant="ghost" OnClick="ClearSearch">@L.T("common.clear")</Button>
+                        }
+                    </PrimaryAction>
+                </EmptyState>
+            </EmptyTemplate>
+        </ResponsiveTable>
+
+        @if (!loading && totalItems > 0)
+        {
+            <Pagination CurrentPage="currentPage"
+                        PageSize="pageSize"
+                        TotalItems="totalItems"
+                        OnPageChanged="OnPageChanged"
+                        OnPageSizeChanged="OnPageSizeChanged" />
+        }
+    </PageShell>
+
+    <ConfirmDialog @ref="_deleteConfirm"
+                   Title="@L.T("customers.delete.title")"
+                   Message="@_deleteMessage"
+                   ConfirmText="@L.T("common.delete")"
+                   CancelText="@L.T("common.cancel")"
+                   Variant="danger" />
+}
+
+@code {
+    private List<CustomerDto> customers = new();
+    private bool loading = true;
+    private string searchTerm = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private int totalItems = 0;
+
+    private bool canViewCustomers = true;
+    private bool canEditCustomers = false;
+    private bool canDeleteCustomers = false;
+
+    private ConfirmDialog? _deleteConfirm;
+    private string _deleteMessage = string.Empty;
+
+    private RenderFragment _headerActions => @<text>
+        @if (canEditCustomers)
+        {
+            <Button Variant="primary" OnClick="AddNew" Shortcut="new">@L.T("customers.add")</Button>
+        }
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await PermissionService.InitializeAsync();
+        canViewCustomers = PermissionService.HasPermission(p => p.CanViewCustomers);
+        canEditCustomers = PermissionService.HasPermission(p => p.CanEditCustomers);
+        canDeleteCustomers = PermissionService.HasPermission(p => p.CanDeleteCustomers);
+
+        if (!canViewCustomers)
+        {
+            loading = false;
+            customers = new();
+            return;
+        }
+
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        try
+        {
+            var result = await ApiService.GetCustomersAsync(currentPage, pageSize, string.IsNullOrWhiteSpace(searchTerm) ? null : searchTerm);
+            customers = result.Items?.ToList() ?? new List<CustomerDto>();
+            totalItems = result.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            customers = new();
+            totalItems = 0;
+            Toasts.Error(UiErrors.Format(ex, L, "customers.load", L.T("customers.load.error")));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task Search()
+    {
+        currentPage = 1;
+        await Load();
+    }
+
+    private async Task ClearSearch()
+    {
+        searchTerm = string.Empty;
+        currentPage = 1;
+        await Load();
+    }
+
+    private async Task HandleSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await Search();
+        }
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        currentPage = page;
+        await Load();
+    }
+
+    private async Task OnPageSizeChanged(int size)
+    {
+        pageSize = size;
+        currentPage = 1;
+        await Load();
+    }
+
+    private void Edit(CustomerDto c)
+    {
+        if (!canEditCustomers) return;
+        Navigation.NavigateTo($"/customers/{c.Id}");
+    }
+
+    private void AddNew()
+    {
+        if (!canEditCustomers) return;
+        Navigation.NavigateTo("/customers/new");
+    }
+
+    private async Task ConfirmDelete(CustomerDto c)
+    {
+        if (!canDeleteCustomers) return;
+        if (_deleteConfirm == null) return;
+
+        _deleteMessage = L.T("customers.delete.confirm").Replace("{name}", c.Name);
+        var ok = await _deleteConfirm.ShowAsync();
+        if (!ok) return;
+
+        try
+        {
+            await ApiService.DeleteCustomerAsync(c.Id);
+            Toasts.Success(L.T("customers.delete.success"));
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "customers.delete", L.T("customers.delete.error")));
+        }
+    }
+}

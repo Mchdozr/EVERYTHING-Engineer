@@ -1,0 +1,97 @@
+/* =============================================================
+   StockReport.razor — scoped styles for the canonical-pattern
+   migration (Phase 3-A1). Tokens only — no raw colours / sizes.
+   ============================================================= */
+
+/* Body inside each tab — pagination spacing */
+.stock-report__tab-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-4);
+    padding-top: var(--gs-space-2);
+}
+
+/* Filter bar — search input + clear */
+.stock-report__filters {
+    display: flex;
+    gap: var(--gs-space-2);
+    align-items: center;
+    flex-wrap: wrap;
+}
+
+.stock-report__search {
+    flex: 1 1 280px;
+    min-width: 0;
+}
+
+/* Product cell — name + optional category line */
+.stock-report__product {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+}
+
+.stock-report__product-name {
+    font-weight: 600;
+    color: var(--gs-text-primary);
+}
+
+.stock-report__product-category {
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+/* Mobile card — stacked layout */
+.stock-report__mc {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-3);
+    padding: var(--gs-space-2) 0;
+}
+
+.stock-report__mc-main {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+}
+
+.stock-report__mc-sku {
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+.stock-report__mc-category {
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+.stock-report__mc-meta {
+    display: flex;
+    flex-direction: column;
+    gap: var(--gs-space-1);
+    color: var(--gs-text-secondary);
+    font-size: var(--gs-text-sm);
+}
+
+.stock-report__mc-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--gs-space-3);
+    padding-top: var(--gs-space-2);
+    border-top: 1px solid var(--gs-border);
+    flex-wrap: wrap;
+}
+
+/* On very small screens stack the filter actions full-width
+   so the clear button does not collide with the input. */
+@media (max-width: 480px) {
+    .stock-report__filters {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .stock-report__search {
+        width: 100%;
+    }
+}

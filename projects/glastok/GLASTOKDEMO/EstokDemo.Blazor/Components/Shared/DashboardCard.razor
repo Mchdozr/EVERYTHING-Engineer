@@ -1,0 +1,34 @@
+@* Browser chrome style dashboard card with dark header *@
+
+<div class="gs-dashboard-card @CssClass">
+    <div class="gs-dashboard-card__header">
+        <div class="gs-dashboard-card__dots">
+            <span class="gs-dashboard-card__dot gs-dashboard-card__dot--red"></span>
+            <span class="gs-dashboard-card__dot gs-dashboard-card__dot--yellow"></span>
+            <span class="gs-dashboard-card__dot gs-dashboard-card__dot--green"></span>
+        </div>
+        <span class="gs-dashboard-card__title">@Title</span>
+        @if (HeaderActions != null)
+        {
+            <div class="gs-dashboard-card__actions">
+                @HeaderActions
+            </div>
+        }
+    </div>
+    <div class="gs-dashboard-card__body @(NoPadding ? "gs-dashboard-card__body--no-padding" : "")">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    /// <summary>Card title displayed in the header</summary>
+    [Parameter] public string Title { get; set; } = "";
+    /// <summary>Main content of the card</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Actions to display in the header (buttons, links, etc.)</summary>
+    [Parameter] public RenderFragment? HeaderActions { get; set; }
+    /// <summary>Whether to remove body padding</summary>
+    [Parameter] public bool NoPadding { get; set; } = false;
+    /// <summary>Additional CSS classes</summary>
+    [Parameter] public string? CssClass { get; set; }
+}

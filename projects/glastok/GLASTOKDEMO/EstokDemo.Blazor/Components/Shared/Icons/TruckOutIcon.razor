@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="@Size" height="@Size"
+     viewBox="0 0 24 24" fill="none"
+     stroke="@Color" stroke-width="@StrokeWidth"
+     stroke-linecap="round" stroke-linejoin="round"
+     class="@CssClass">
+    <path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/>
+    <path d="M15 18h2a1 1 0 0 0 1-1v-3.28a1 1 0 0 0-.684-.948l-1.923-.641a1 1 0 0 1-.684-.949V8a1 1 0 0 1 1-1h1.382a1 1 0 0 1 .894.553l.812 1.618A1 1 0 0 0 18.382 10H21a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2"/>
+    <circle cx="7" cy="18" r="2"/>
+    <circle cx="17" cy="18" r="2"/>
+    <path d="M9 11H4"/>
+    <path d="m6 9 -2 2 2 2"/>
+</svg>
+
+@code {
+    [Parameter] public int Size { get; set; } = 24;
+    [Parameter] public string Color { get; set; } = "currentColor";
+    [Parameter] public int StrokeWidth { get; set; } = 2;
+    [Parameter] public string? CssClass { get; set; }
+}

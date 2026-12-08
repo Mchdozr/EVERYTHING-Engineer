@@ -1,0 +1,398 @@
+@page "/sales-orders"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Blazor.Services
+@using EstokDemo.Blazor.Components.Shared
+@using EstokDemo.Shared.Services
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject CircuitBootstrap CircuitBootstrap
+@inject ToastService Toasts
+
+<PageTitle>@L.T("salesorders.title") - Stok Yönetim Sistemi</PageTitle>
+
+@if (!canViewSalesOrders)
+{
+    <PageShell Title="@L.T("salesorders.title")" Subtitle="@L.T("salesorders.subtitle")">
+        <EmptyState Title="@L.T("salesorders.title")"
+                    Description="@L.T("settings.permission.denied")"
+                    IconName="AlertCircleIcon" />
+    </PageShell>
+}
+else
+{
+    <PageShell Title="@L.T("salesorders.title")"
+               Subtitle="@L.T("salesorders.subtitle")"
+               HeaderActions="@_headerActions">
+
+        @* Filter bar — labelled status select; future filters (date / customer / amount) flagged below *@
+        @* TODO(filters): add date range, customer search and amount range filters when API supports them. *@
+        <div class="salesorders-filters">
+            <div class="salesorders-filters__group">
+                <label for="@_statusFilterId" class="salesorders-filters__label">@L.T("salesorders.filter.status")</label>
+                <select id="@_statusFilterId"
+                        class="gs-input salesorders-filters__select"
+                        @bind="statusFilter"
+                        @bind:after="OnStatusChanged">
+                    <option value="">@L.T("salesorders.filter.allStatuses")</option>
+                    <option value="1">@L.T("salesorders.status.draft")</option>
+                    <option value="2">@L.T("salesorders.status.confirmed")</option>
+                    <option value="3">@L.T("salesorders.status.invoiced")</option>
+                    <option value="4">@L.T("salesorders.status.cancelled")</option>
+                </select>
+            </div>
+            @if (!string.IsNullOrEmpty(statusFilter))
+            {
+                <Button Variant="ghost" OnClick="ClearFilters">@L.T("common.clear")</Button>
+            }
+        </div>
+
+        <ResponsiveTable Items="orders"
+                         TItem="SalesOrderDto"
+                         Loading="loading"
+                         RowKey="@(o => (object)o.Id)"
+                         SwitchAtPx="768">
+            <Columns>
+                <Column TItem="SalesOrderDto" Title="@L.T("salesorders.col.orderNumber")">
+                    <Template Context="o">
+                        <strong>@o.OrderNumber</strong>
+                    </Template>
+                </Column>
+                <Column TItem="SalesOrderDto" Title="@L.T("salesorders.col.date")" Hide="md" Width="120px">
+                    <Template Context="o">@TurkeyTime.FormatTurkeyDate(o.CreatedAt)</Template>
+                </Column>
+                <Column TItem="SalesOrderDto" Title="@L.T("salesorders.col.customer")" Field="@(o => (object?)o.CustomerName)" />
+                <Column TItem="SalesOrderDto" Title="@L.T("salesorders.col.status")" Width="140px">
+                    <Template Context="o">
+                        <span class="gs-badge @GetStatusClass(o.Status)">@GetStatusText(o.Status, o.StatusText)</span>
+                    </Template>
+                </Column>
+                @if (canViewSalesOrderPricing)
+                {
+                    <Column TItem="SalesOrderDto" Title="@L.T("salesorders.col.total")" Align="right" Width="140px">
+                        <Template Context="o">@L.FormatCurrency(o.GrandTotal)</Template>
+                    </Column>
+                }
+                <Column TItem="SalesOrderDto" Title="" Width="170px" Align="right">
+                    <Template Context="o">
+                        <div class="salesorders-actions">
+                            <Button Variant="ghost" Size="sm" OnClick="@(() => ViewOrder(o.Id))" AriaLabel="@L.T("salesorders.actions.view")" Tooltip="@L.T("salesorders.actions.view")" TooltipPlacement="bottom">
+                                <EyeIcon Size="14" />
+                            </Button>
+                            @if (o.Status == 1 && canConfirmSalesOrders)
+                            {
+                                <Button Variant="success" Size="sm" OnClick="@(() => ShowConfirmOrder(o))" AriaLabel="@L.T("salesorders.actions.confirm")" Tooltip="@L.T("salesorders.actions.confirm")" TooltipPlacement="bottom">
+                                    <CheckIcon Size="14" />
+                                </Button>
+                            }
+                            @if (o.Status == 1 && canCancelSalesOrders)
+                            {
+                                <Button Variant="danger" Size="sm" OnClick="@(() => ShowCancelOrder(o))" AriaLabel="@L.T("salesorders.actions.cancel")" Tooltip="@L.T("salesorders.actions.cancel")" TooltipPlacement="bottom">
+                                    <CloseIcon Size="14" />
+                                </Button>
+                            }
+                            @if (o.Status == 2 && canCreateInvoices)
+                            {
+                                <Button Variant="outline" Size="sm" OnClick="@(() => ShowInvoiceConfirm(o))" AriaLabel="@L.T("salesorders.actions.invoice")" Tooltip="@L.T("salesorders.actions.invoice")" TooltipPlacement="bottom">
+                                    <DownloadIcon Size="14" />
+                                </Button>
+                            }
+                        </div>
+                    </Template>
+                </Column>
+            </Columns>
+            <MobileCardTemplate Context="o">
+                <div class="salesorders-mc">
+                    <div class="salesorders-mc__main">
+                        <strong>@o.OrderNumber</strong>
+                        <span class="salesorders-mc__customer">@o.CustomerName</span>
+                    </div>
+                    <div class="salesorders-mc__meta">
+                        <span>@TurkeyTime.FormatTurkeyDate(o.CreatedAt)</span>
+                        @if (canViewSalesOrderPricing)
+                        {
+                            <strong>@L.FormatCurrency(o.GrandTotal)</strong>
+                        }
+                    </div>
+                    <div class="salesorders-mc__footer">
+                        <span class="gs-badge @GetStatusClass(o.Status)">@GetStatusText(o.Status, o.StatusText)</span>
+                        <div class="salesorders-mc__actions">
+                            <Button Variant="ghost" Size="sm" OnClick="@(() => ViewOrder(o.Id))">@L.T("salesorders.actions.view")</Button>
+                            @if (o.Status == 1 && canConfirmSalesOrders)
+                            {
+                                <Button Variant="success" Size="sm" OnClick="@(() => ShowConfirmOrder(o))">@L.T("salesorders.actions.confirm")</Button>
+                            }
+                            @if (o.Status == 1 && canCancelSalesOrders)
+                            {
+                                <Button Variant="danger" Size="sm" OnClick="@(() => ShowCancelOrder(o))">@L.T("salesorders.actions.cancel")</Button>
+                            }
+                            @if (o.Status == 2 && canCreateInvoices)
+                            {
+                                <Button Variant="outline" Size="sm" OnClick="@(() => ShowInvoiceConfirm(o))">@L.T("salesorders.actions.invoice")</Button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </MobileCardTemplate>
+            <EmptyTemplate>
+                <EmptyState Title="@(string.IsNullOrEmpty(statusFilter) ? L.T("salesorders.empty.title") : L.T("salesorders.empty.search.title"))"
+                            Description="@(string.IsNullOrEmpty(statusFilter) ? L.T("salesorders.empty.desc") : L.T("salesorders.empty.search.desc"))"
+                            Variant="@(string.IsNullOrEmpty(statusFilter) ? "default" : "search")">
+                    <Illustration>
+                        @if (string.IsNullOrEmpty(statusFilter))
+                        {
+                            <EmptyBoxIllustration />
+                        }
+                        else
+                        {
+                            <EmptySearchIllustration />
+                        }
+                    </Illustration>
+                    <PrimaryAction>
+                        @if (string.IsNullOrEmpty(statusFilter))
+                        {
+                            @if (canCreateSalesOrders)
+                            {
+                                <Button Variant="primary" OnClick="GoToNewOrder">@L.T("salesorders.add")</Button>
+                            }
+                        }
+                        else
+                        {
+                            <Button Variant="ghost" OnClick="ClearFilters">@L.T("common.clear")</Button>
+                        }
+                    </PrimaryAction>
+                </EmptyState>
+            </EmptyTemplate>
+        </ResponsiveTable>
+
+        @if (!loading && totalItems > 0)
+        {
+            <Pagination CurrentPage="currentPage"
+                        PageSize="pageSize"
+                        TotalItems="totalItems"
+                        OnPageChanged="OnPageChanged"
+                        OnPageSizeChanged="OnPageSizeChanged" />
+        }
+    </PageShell>
+
+    @* Single ConfirmDialog — state-driven title/message/variant for Confirm/Cancel/Invoice. *@
+    <ConfirmDialog @ref="_confirm"
+                   Title="@_confirmTitle"
+                   Message="@_confirmMessage"
+                   ConfirmText="@_confirmText"
+                   CancelText="@L.T("common.cancel")"
+                   Variant="@_confirmVariant" />
+}
+
+@code {
+    private List<SalesOrderDto> orders = new();
+    private bool loading = true;
+    private string statusFilter = string.Empty;
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private int totalItems = 0;
+
+    private bool canViewSalesOrders;
+    private bool canCreateSalesOrders;
+    private bool canConfirmSalesOrders;
+    private bool canCancelSalesOrders;
+    private bool canCreateInvoices;
+    private bool canViewSalesOrderPricing = true;
+
+    private ConfirmDialog? _confirm;
+    private string _confirmTitle = string.Empty;
+    private string _confirmMessage = string.Empty;
+    private string _confirmText = string.Empty;
+    private string _confirmVariant = "default";
+
+    private readonly string _statusFilterId = $"so-status-filter-{Guid.NewGuid():N}";
+
+    private bool _bootstrapped;
+
+    private RenderFragment _headerActions => @<text>
+        @if (canCreateSalesOrders)
+        {
+            <Button Variant="primary" OnClick="GoToNewOrder" Shortcut="new">@L.T("salesorders.add")</Button>
+        }
+    </text>;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _bootstrapped)
+            return;
+
+        _bootstrapped = true;
+        _ = InvokeAsync(async () =>
+        {
+            await Task.Yield();
+            await BootstrapPageAsync();
+            StateHasChanged();
+        });
+    }
+
+    private async Task BootstrapPageAsync()
+    {
+        await CircuitBootstrap.EnsureAppReadyAsync();
+        canViewSalesOrders = PermissionService.HasPermission(p => p.CanViewSalesOrders);
+        canCreateSalesOrders = PermissionService.HasPermission(p => p.CanCreateSalesOrders);
+        canViewSalesOrderPricing = PermissionService.HasPermission(p => p.CanViewSalesOrderPricing);
+        canConfirmSalesOrders = PermissionService.HasPermission(p => p.CanConfirmSalesOrders);
+        canCancelSalesOrders = PermissionService.HasPermission(p => p.CanCancelSalesOrders);
+        canCreateInvoices = PermissionService.HasPermission(p => p.CanCreateInvoices);
+
+        if (!canViewSalesOrders)
+        {
+            loading = false;
+            orders = new();
+            return;
+        }
+
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        loading = true;
+        try
+        {
+            int? status = string.IsNullOrEmpty(statusFilter) ? null : int.Parse(statusFilter);
+            var result = await ApiService.GetSalesOrdersAsync(currentPage, pageSize, status);
+            orders = result.Items?.ToList() ?? new List<SalesOrderDto>();
+            totalItems = result.TotalCount;
+        }
+        catch (Exception ex)
+        {
+            orders = new();
+            totalItems = 0;
+            Toasts.Error(UiErrors.Format(ex, L, "salesorders.load", L.T("salesorders.error.load")));
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnStatusChanged()
+    {
+        currentPage = 1;
+        await Load();
+    }
+
+    private async Task ClearFilters()
+    {
+        statusFilter = string.Empty;
+        currentPage = 1;
+        await Load();
+    }
+
+    private async Task OnPageChanged(int page)
+    {
+        currentPage = page;
+        await Load();
+    }
+
+    private async Task OnPageSizeChanged(int size)
+    {
+        pageSize = size;
+        currentPage = 1;
+        await Load();
+    }
+
+    private void ViewOrder(int id) => Navigation.NavigateTo($"/sales-orders/{id}");
+
+    private void GoToNewOrder()
+    {
+        if (!canCreateSalesOrders) return;
+        Navigation.NavigateTo("/sales-orders/new");
+    }
+
+    private async Task ShowConfirmOrder(SalesOrderDto order)
+    {
+        if (!canConfirmSalesOrders || _confirm is null) return;
+        _confirmTitle = L.T("salesorders.confirm.title");
+        _confirmMessage = $"{L.T("salesorders.confirm.message")} ({order.OrderNumber})";
+        _confirmText = L.T("salesorders.actions.confirm");
+        _confirmVariant = "default";
+        var ok = await _confirm.ShowAsync();
+        if (!ok) return;
+
+        try
+        {
+            await ApiService.ConfirmSalesOrderAsync(order.Id);
+            Toasts.Success(L.T("salesorders.toast.confirmed"));
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "salesorders.action", L.T("salesorders.error.action")));
+        }
+    }
+
+    private async Task ShowCancelOrder(SalesOrderDto order)
+    {
+        if (!canCancelSalesOrders || _confirm is null) return;
+        _confirmTitle = L.T("salesorders.cancel.title");
+        _confirmMessage = $"{L.T("salesorders.cancel.message")} ({order.OrderNumber})";
+        _confirmText = L.T("salesorders.actions.cancel");
+        _confirmVariant = "danger";
+        var ok = await _confirm.ShowAsync();
+        if (!ok) return;
+
+        try
+        {
+            await ApiService.CancelSalesOrderAsync(order.Id);
+            Toasts.Success(L.T("salesorders.toast.cancelled"));
+            await Load();
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "salesorders.action", L.T("salesorders.error.action")));
+        }
+    }
+
+    private async Task ShowInvoiceConfirm(SalesOrderDto order)
+    {
+        if (!canCreateInvoices || _confirm is null) return;
+        _confirmTitle = L.T("salesorders.invoice.title");
+        _confirmMessage = $"{L.T("salesorders.invoice.message")} ({order.OrderNumber})";
+        _confirmText = L.T("salesorders.actions.invoice");
+        _confirmVariant = "default";
+        var ok = await _confirm.ShowAsync();
+        if (!ok) return;
+
+        try
+        {
+            var dto = new CreateInvoiceFromOrderDto { SalesOrderId = order.Id };
+            var invoice = await ApiService.CreateInvoiceFromOrderAsync(dto);
+            if (invoice != null)
+            {
+                Toasts.Success(L.T("salesorders.toast.invoiced"));
+                Navigation.NavigateTo($"/invoices/{invoice.Id}");
+            }
+        }
+        catch (Exception ex)
+        {
+            Toasts.Error(UiErrors.Format(ex, L, "salesorders.action", L.T("salesorders.error.action")));
+        }
+    }
+
+    private string GetStatusClass(int status) => status switch
+    {
+        1 => "gs-badge--default",
+        2 => "gs-badge--info",
+        3 => "gs-badge--success",
+        4 => "gs-badge--danger",
+        _ => "gs-badge--default"
+    };
+
+    private string GetStatusText(int status, string fallback) => status switch
+    {
+        1 => L.T("salesorders.status.draft"),
+        2 => L.T("salesorders.status.confirmed"),
+        3 => L.T("salesorders.status.invoiced"),
+        4 => L.T("salesorders.status.cancelled"),
+        _ => fallback
+    };
+}

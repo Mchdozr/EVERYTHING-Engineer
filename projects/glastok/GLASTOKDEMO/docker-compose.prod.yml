@@ -1,0 +1,163 @@
+# Üretim yığını: reverse proxy (Caddy) + API + Blazor + SQL Server.
+# `.env` içinde SA_PASSWORD, JWT_SECRET_KEY (≥32 byte), ADMIN_PASSWORD zorunlu.
+#
+# Önemli: `api` servisi `env_file: .env` ile TELEGRAM_BOT_TOKEN vb. değişkenleri konteynere geçirir.
+# `Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:-}` kullanmayın: değişken yoksa boş string yazılıp
+# token susturulur ve bildirimler susar. Token yalnızca `.env` içinde `TELEGRAM_BOT_TOKEN=...` tutun.
+# Token üst klasördeyse: `docker compose --env-file /path/to/.env -f docker-compose.prod.yml up -d`
+# İlk kurulumda / deploy job: ENABLE_AUTO_MIGRATION=true (veya scripts/migrate.sh).
+# Compose varsayılanı false — rastgele `up` production şemasını sessizce değiştirmez.
+# Çalıştırma (GLASTOKDEMO dizininde): docker compose -f docker-compose.prod.yml up -d --build
+#
+# ÜRN-06: konteyner öneki, API env dosyası, yedek klasörü ve CORS adresleri değişkenle verilebilir;
+# varsayılanlar mevcut (demo) kurulumla aynıdır. Müşteri kurulumları bunları
+# scripts/provision-customer.sh ile üretilen customers/<müşteri>/.env'den alır
+# (docker-compose.customer.yml overlay'i; her müşteri ayrı compose projesi → ayrı volume ve ağ).
+
+# OPS-20: konteyner logları sınırsız büyümesin (json-file rotasyonu: en fazla 5 x 20 MB / servis).
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: ${CONTAINER_PREFIX:-estok}-sqlserver
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      ACCEPT_EULA: "Y"
+      SA_PASSWORD: ${SA_PASSWORD}
+      MSSQL_PID: Express
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+      - ${BACKUP_HOST_DIR:-./backups}:/var/opt/mssql/backup
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$$SA_PASSWORD" -Q "SELECT 1" -C || exit 1',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 45s
+    networks:
+      - estok-network
+
+  api:
+    build:
+      context: .
+      dockerfile: EstokDemo.API/Dockerfile
+    container_name: ${CONTAINER_PREFIX:-estok}-api
+    restart: unless-stopped
+    logging: *default-logging
+    env_file:
+      - ${API_ENV_FILE:-.env}
+    expose:
+      - "8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Logging__LogLevel__Microsoft.EntityFrameworkCore.Database.Command: Warning
+      ENABLE_AUTO_MIGRATION: ${ENABLE_AUTO_MIGRATION:-false}
+      # GÜV-12: APP_DB_USER/APP_DB_PASSWORD verilirse en az yetkili kullanıcı (scripts/init-db-user.sql);
+      # bu durumda migration'lar scripts/migrate.sh ile (sa, MIGRATE_ONLY) çalıştırılmalı.
+      ConnectionStrings__DefaultConnection: Server=sqlserver;Database=EstokDemo;User Id=${APP_DB_USER:-sa};Password=${APP_DB_PASSWORD:-${SA_PASSWORD}};TrustServerCertificate=True;
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      # Demo anahtarları (FORCE_DEMO_SEED/RESEED) burada yok: müşteri kurulumunda iş verisini silmesin (OPS-16).
+      # Demo sunucusu bunları docker-compose.plesk.yml overlay'inde DEMO_INSTANCE=true ile alır.
+      # JwtSettings__SecretKey verme: Production'da Program.cs yapilandirmada SecretKey gorurse patlar;
+      # anahtar sadece JWT_SECRET_KEY env ile verilir.
+      JwtSettings__Issuer: EstokDemoAPI
+      JwtSettings__Audience: EstokDemoClient
+      # GÜV-02: kısa access token; oturum refresh token ile sürer (arayüz süre dolmadan yeniler).
+      JwtSettings__ExpirationInMinutes: "15"
+      JwtSettings__RefreshTokenExpirationDays: "30"
+      # Telegram token: .env içinde TELEGRAM_BOT_TOKEN (env_file ile geçer). Boş ${...:-} ile ezme.
+      Telegram__BotUsername: ${TELEGRAM_BOT_USERNAME:-GlastokBot}
+      Cors__AllowedOrigins__0: ${CORS_ORIGIN_0:-https://glastok.com}
+      Cors__AllowedOrigins__1: ${CORS_ORIGIN_1:-https://www.glastok.com}
+      Cors__AllowedOrigins__2: ${CORS_ORIGIN_2:-https://demo.glastok.com}
+      Cors__AllowAnyHeader: "true"
+      Cors__AllowAnyMethod: "true"
+      Cors__AllowCredentials: "true"
+    volumes:
+      - api_einvoice_xml:/app/einvoice-storage
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 8
+      start_period: 120s
+    networks:
+      - estok-network
+
+  blazor:
+    build:
+      context: .
+      dockerfile: EstokDemo.Blazor/Dockerfile
+    container_name: ${CONTAINER_PREFIX:-estok}-blazor
+    restart: unless-stopped
+    logging: *default-logging
+    expose:
+      - "8081"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      # Blazor → API (Docker ağı); yedek: https://api.glastok.com
+      ApiSettings__BaseUrl: ${BLAZOR_API_BASE_URL:-http://api:8080}
+    volumes:
+      # DataProtection key ring'i container layer disinda tut.
+      # Yoksa her redeploy yeni key ring uretir; antiforgery ve oturum cerezleri (GÜV-13)
+      # ile sifreli oturum dosyalari okunamaz, herkes yeniden giris yapmak zorunda kalir.
+      - blazor_dp_keys:/home/app/.aspnet/DataProtection-Keys
+      # GÜV-13: sunucu tarafi oturumlar (token'lar burada, sifreli). Redeploy'da oturumlar surer.
+      - blazor_sessions:/home/app/.aspnet/glastok-sessions
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
+    networks:
+      - estok-network
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: ${CONTAINER_PREFIX:-estok}-caddy
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      blazor:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    networks:
+      - estok-network
+
+volumes:
+  sqlserver_data:
+  api_einvoice_xml:
+  caddy_data:
+  caddy_config:
+  blazor_dp_keys:
+  blazor_sessions:
+
+networks:
+  estok-network:
+    driver: bridge

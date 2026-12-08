@@ -1,0 +1,759 @@
+@page "/"
+@layout MainLayout
+@using EstokDemo.Application.DTOs
+@using EstokDemo.Shared.Services
+@using EstokDemo.Blazor.Components.Shared
+@using EstokDemo.Blazor.Components.Shared.Icons
+@using EstokDemo.Blazor.Services
+@using EstokDemo.Shared
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.AspNetCore.Components.Web
+@using System.Net.Http
+@using System.Security.Claims
+@inject ApiService ApiService
+@inject NavigationManager Navigation
+@inject LocalizationService L
+@inject PermissionService PermissionService
+@inject AuthenticationStateProvider AuthState
+@inject HomeDashboardLoadCoordinator DashboardLoadCoordinator
+@inject CircuitBootstrap CircuitBootstrap
+@implements IDisposable
+
+<PageTitle>@L.T("home.title") - Stok Yönetim Sistemi</PageTitle>
+
+<PageShell Title="@L.T("home.heading")"
+           Subtitle="@L.T("home.subtitle")"
+           HeaderActions="@RenderHeaderActions()">
+
+    <div class="home" aria-busy="@(loading ? "true" : null)">
+
+        @* ÜRN-05: kurulum tamamlanana kadar yöneticiye sihirbaz hatırlatması. *@
+        <AuthorizeView Roles="Admin">
+            <Authorized>
+                <SetupReminder />
+            </Authorized>
+        </AuthorizeView>
+
+        @if (errorMessage != null)
+        {
+            <AlertBox Variant="danger" CssClass="home__alert">
+                <p class="home__alert-text">@errorMessage</p>
+                <button type="button"
+                        class="gs-btn gs-btn--ghost gs-mt-2"
+                        @onclick="RefreshAsync"
+                        disabled="@loading">
+                    @L.T("common.retry")
+                </button>
+            </AlertBox>
+        }
+
+        @if (loading)
+        {
+            <!-- Skeleton: KPI grid (StatCard-shaped placeholders) -->
+            <div class="home-kpis home-kpis--loading">
+                <div class="gs-stat-card gs-stat-card--lg gs-stat-card--primary home-kpi--skeleton">
+                    <div class="gs-stat-card__content">
+                        <SkeletonLoader Type="SkeletonLoader.SkeletonType.TextSmall" Width="40%" />
+                        <SkeletonLoader Type="SkeletonLoader.SkeletonType.Text" Width="70%" Height="48px" />
+                    </div>
+                </div>
+                <div class="home-kpis__secondary">
+                    @for (var i = 0; i < 3; i++)
+                    {
+                        <div class="gs-stat-card home-kpi--skeleton">
+                            <div class="gs-stat-card__content">
+                                <SkeletonLoader Type="SkeletonLoader.SkeletonType.TextSmall" Width="60%" />
+                                <SkeletonLoader Type="SkeletonLoader.SkeletonType.Text" Width="40%" Height="24px" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <DashboardCard Title="@L.T("home.recent.title")">
+                <SkeletonLoader Type="SkeletonLoader.SkeletonType.Table" Rows="5" Columns="5" />
+            </DashboardCard>
+        }
+        else if (PermissionService.IsInitialized && IsFirstRunEmpty())
+        {
+            <EmptyState Title="@L.T("home.empty.firstRun.title")"
+                        Description="@L.T("home.empty.firstRun.desc")">
+                <Illustration><EmptyChartIllustration /></Illustration>
+                <PrimaryAction>
+                    <Button Variant="primary" OnClick="@(() => Navigation.NavigateTo("/products"))">
+                        @L.T("home.empty.firstRun.action")
+                    </Button>
+                </PrimaryAction>
+            </EmptyState>
+        }
+        else
+        {
+            <!-- KPI grid: 1 primary + 3 secondary — uses canonical <StatCard /> primitive (visual-parity §I5). -->
+            <div class="home-kpis">
+                <StatCard Title="@L.T("home.kpi.totalProducts")"
+                          Value="@totalProducts.ToString("N0")"
+                          Subtitle="@L.T("home.kpi.totalProducts.desc")"
+                          Size="lg"
+                          BorderColor="primary"
+                          OnClick="@(() => Navigation.NavigateTo("/products"))"
+                          AriaLabel="@($"{L.T("home.kpi.totalProducts")}: {totalProducts.ToString("N0")}")">
+                    <Icon>
+                        <PackageIcon Size="22" Color="var(--gs-text-inverse)" />
+                    </Icon>
+                </StatCard>
+
+                <div class="home-kpis__secondary">
+                    @if (canViewReports)
+                    {
+                        <StatCard Title="@L.T("home.kpi.lowStock")"
+                                  Value="@lowStockCount.ToString("N0")"
+                                  Size="sm"
+                                  BorderColor="warning"
+                                  OnClick="@(() => Navigation.NavigateTo("/reports/stock"))"
+                                  AriaLabel="@($"{L.T("home.kpi.lowStock")}: {lowStockCount}")">
+                            <Icon>
+                                <AlertTriangleIcon Size="18" />
+                            </Icon>
+                        </StatCard>
+                    }
+
+                    <StatCard Title="@L.T("home.kpi.warehouses")"
+                              Value="@totalWarehouses.ToString("N0")"
+                              Size="sm"
+                              BorderColor="primary"
+                              OnClick="@(() => Navigation.NavigateTo("/warehouses"))"
+                              AriaLabel="@($"{L.T("home.kpi.warehouses")}: {totalWarehouses}")">
+                        <Icon>
+                            <WarehouseIcon Size="18" />
+                        </Icon>
+                    </StatCard>
+
+                    <StatCard Title="@L.T("home.kpi.categories")"
+                              Value="@totalCategories.ToString("N0")"
+                              Size="sm"
+                              BorderColor="primary"
+                              OnClick="@(() => Navigation.NavigateTo("/categories"))"
+                              AriaLabel="@($"{L.T("home.kpi.categories")}: {totalCategories}")">
+                        <Icon>
+                            <TagIcon Size="18" />
+                        </Icon>
+                    </StatCard>
+                </div>
+            </div>
+
+            <!-- Quick actions -->
+            <DashboardCard Title="@L.T("home.quickActions.title")">
+                <div class="home-quick-grid">
+                    @if (adminPrimaryQuickIsOrders)
+                    {
+                        <button type="button" class="home-quick" @onclick='() => Navigation.NavigateTo("/sales-orders")'>
+                            <span class="home-quick__icon" aria-hidden="true">
+                                <ShoppingCartIcon Size="22" Color="var(--gs-text-inverse)" />
+                            </span>
+                            <span class="home-quick__title">@L.T("home.ordersQuickTitle")</span>
+                            <span class="home-quick__desc">@L.T("home.ordersQuickDesc")</span>
+                        </button>
+                    }
+                    else
+                    {
+                        <button type="button" class="home-quick" @onclick='() => Navigation.NavigateTo("/products")'>
+                            <span class="home-quick__icon" aria-hidden="true">
+                                <PackageIcon Size="22" Color="var(--gs-text-inverse)" />
+                            </span>
+                            <span class="home-quick__title">@L.T("products.title")</span>
+                            <span class="home-quick__desc">@L.T("home.productsDesc")</span>
+                        </button>
+                    }
+
+                    @if (canViewStockMovements)
+                    {
+                        <button type="button" class="home-quick" @onclick='() => Navigation.NavigateTo("/stock-movements")'>
+                            <span class="home-quick__icon" aria-hidden="true">
+                                <TruckInIcon Size="22" Color="var(--gs-text-inverse)" />
+                            </span>
+                            <span class="home-quick__title">@L.T("home.stockMovementsTitle")</span>
+                            <span class="home-quick__desc">@L.T("home.stockMovementsDesc")</span>
+                        </button>
+                    }
+
+                    @if (showOrdersQuickAccess)
+                    {
+                        <button type="button" class="home-quick" @onclick='() => Navigation.NavigateTo("/sales-orders")'>
+                            <span class="home-quick__icon" aria-hidden="true">
+                                <ShoppingCartIcon Size="22" Color="var(--gs-text-inverse)" />
+                            </span>
+                            <span class="home-quick__title">@L.T("home.ordersQuickTitle")</span>
+                            <span class="home-quick__desc">@L.T("home.ordersQuickDesc")</span>
+                        </button>
+                    }
+
+                    @if (canViewReports)
+                    {
+                        <button type="button" class="home-quick" @onclick='() => Navigation.NavigateTo("/reports/stock")'>
+                            <span class="home-quick__icon" aria-hidden="true">
+                                <ChartBarIcon Size="22" Color="var(--gs-text-inverse)" />
+                            </span>
+                            <span class="home-quick__title">@L.T("home.stockReportsTitle")</span>
+                            <span class="home-quick__desc">@L.T("home.stockReportsDesc")</span>
+                        </button>
+                    }
+
+                    @if (showAdvancedReportsQuickAccess)
+                    {
+                        <button type="button" class="home-quick" @onclick='() => Navigation.NavigateTo("/reports/advanced")'>
+                            <span class="home-quick__icon" aria-hidden="true">
+                                <ChartLineIcon Size="22" Color="var(--gs-text-inverse)" />
+                            </span>
+                            <span class="home-quick__title">@L.T("home.advancedReportsTitle")</span>
+                            <span class="home-quick__desc">@L.T("home.advancedReportsDesc")</span>
+                        </button>
+                    }
+                </div>
+            </DashboardCard>
+
+            <!-- Stock-by-warehouse chart (audit H3) — only if we have warehouse data -->
+            @if (warehouseChartData.Any())
+            {
+                <DashboardCard Title="@L.T("home.stockChart.title")">
+                    <WarehouseMovementChart Items="warehouseChartData"
+                                            AriaLabel="@L.T("home.stockChart.title")"
+                                            InboundLabel="@L.T("home.stockChart.inbound")"
+                                            OutboundLabel="@L.T("home.stockChart.outbound")"
+                                            TotalLabel="@L.T("home.stockChart.total")"
+                                            OnItemClick="@warehouseChartClickCallback" />
+                </DashboardCard>
+            }
+
+            <!-- Recent stock movements with period filter -->
+            @if (canViewStockMovements)
+            {
+                <DashboardCard Title="@L.T("home.recent.title")"
+                               HeaderActions="@RenderRecentFilter()">
+                    @if (filteredMovements.Count == 0)
+                    {
+                        <EmptyState Title="@L.T("home.recent.empty.title")"
+                                    Description="@L.T("home.recent.empty.desc")">
+                            <Illustration><EmptyInboxIllustration /></Illustration>
+                        </EmptyState>
+                    }
+                    else
+                    {
+                        <div class="home-table-wrap">
+                            <table class="home-table" role="table" aria-label="@L.T("home.recent.title")">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@L.T("common.date")</th>
+                                        <th scope="col">@L.T("products.title")</th>
+                                        <th scope="col">@L.T("home.warehouse")</th>
+                                        <th scope="col">@L.T("home.type")</th>
+                                        <th scope="col" class="home-table__center">@L.T("common.quantity")</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var movement in filteredMovements.Take(10))
+                                    {
+                                        <tr @key="movement.Id">
+                                            <td class="home-table__muted">@TurkeyTime.FormatTurkeyDateTime(movement.Date)</td>
+                                            <td>@(movement.ProductName ?? "-")</td>
+                                            <td>@(movement.WarehouseName ?? "-")</td>
+                                            <td>
+                                                <span class="home-badge home-badge--@GetMovementTypeVariant(movement.MovementType)">
+                                                    @GetMovementTypeText(movement.MovementType)
+                                                </span>
+                                            </td>
+                                            <td class="home-table__center home-table__value">@movement.Quantity.Qty()</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                </DashboardCard>
+            }
+
+            <!-- Low stock -->
+            @if (canViewReports)
+            {
+                <DashboardCard Title="@L.T("home.lowStock.title")">
+                    @if (lowStockItems == null || lowStockItems.Count == 0)
+                    {
+                        <EmptyState Title="@L.T("home.lowStock.empty.title")"
+                                    Description="@L.T("home.lowStock.empty.desc")">
+                            <Illustration><EmptyChartIllustration /></Illustration>
+                        </EmptyState>
+                    }
+                    else
+                    {
+                        <div class="home-table-wrap">
+                            <table class="home-table" role="table" aria-label="@L.T("home.lowStock.title")">
+                                <thead>
+                                    <tr>
+                                        <th scope="col">@L.T("home.productCode")</th>
+                                        <th scope="col">@L.T("home.productName")</th>
+                                        <th scope="col">@L.T("home.current")</th>
+                                        <th scope="col">@L.T("home.min")</th>
+                                        <th scope="col">@L.T("common.category")</th>
+                                        <th scope="col"><span class="home-visually-hidden">@L.T("common.actions")</span></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in lowStockItems.Take(5))
+                                    {
+                                        <tr @key="@($"{item.ProductId}-{item.WarehouseId}")">
+                                            <td class="home-table__code">@item.ProductCode</td>
+                                            <td>@item.ProductName</td>
+                                            <td>
+                                                <span class="home-badge home-badge--danger">@item.CurrentStock.Qty()</span>
+                                            </td>
+                                            <td class="home-table__muted">@item.MinStockLevel.Qty()</td>
+                                            <td>@(item.CategoryName ?? "-")</td>
+                                            <td>
+                                                @if (canCreateStockMovements && item.WarehouseId.HasValue)
+                                                {
+                                                    <button type="button"
+                                                            class="home-action"
+                                                            @onclick='() => GoToAddStock(item)'
+                                                            aria-label="@($"{L.T("home.addStock")} — {item.ProductName}")">
+                                                        <PlusIcon Size="14" />
+                                                        <span>@L.T("home.addStock")</span>
+                                                    </button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        @if (lowStockCount > 5)
+                        {
+                            <div class="home-card-footer">
+                                <Button Variant="outline" OnClick="@(() => Navigation.NavigateTo("/reports/stock"))">
+                                    @($"{L.T("home.lowStock.viewAll")} ({lowStockCount} {L.T("common.product")})")
+                                </Button>
+                            </div>
+                        }
+                    }
+                </DashboardCard>
+            }
+
+            <!-- Last updated + manual refresh -->
+            <div class="home-meta" role="status" aria-live="polite">
+                <span class="home-meta__text">
+                    @L.T("home.lastUpdated"): @TurkeyTime.FormatTurkeyDateTime(lastUpdated)
+                </span>
+                <button type="button"
+                        class="home-meta__refresh"
+                        @onclick="RefreshAsync"
+                        disabled="@loading"
+                        aria-label="@L.T("home.refresh")">
+                    <RefreshIcon Size="16" />
+                    <span>@(loading ? L.T("home.refreshing") : L.T("home.refresh"))</span>
+                </button>
+            </div>
+        }
+    </div>
+</PageShell>
+
+@code {
+    private bool loading = true;
+    private int totalProducts = 0;
+    private int lowStockCount = 0;
+    private int totalWarehouses = 0;
+    private int totalCategories = 0;
+    private List<DashboardLowStockItemDto> lowStockItems = [];
+    private List<DashboardStockMovementDto> recentMovements = [];
+    private List<DashboardStockMovementDto> filteredMovements = [];
+    private List<WarehouseMovementChart.ChartItem> warehouseChartData = new();
+    private EventCallback<int> warehouseChartClickCallback;
+    private string? errorMessage;
+    private bool hasLoadedSummary;
+    private DateTime lastUpdated = DateTime.UtcNow;
+    private string recentFilter = "all"; // "7d" | "30d" | "all"
+
+    private bool canViewProducts = true;
+    private bool canViewReports = true;
+    private bool canViewAdvancedReports = true;
+    private bool canViewStockMovements = true;
+    private bool canViewWarehouses = true;
+    private bool canViewCategories = true;
+    private bool canCreateStockMovements = false;
+    private bool showOrdersQuickAccess;
+    private bool showAdvancedReportsQuickAccess;
+    private bool adminPrimaryQuickIsOrders;
+
+    private bool _bootstrapped;
+    private bool _dashboardBootstrapping;
+    private long permissionGeneration;
+    private HomeDashboardCacheKey dashboardCacheKey;
+    private TaskCompletionSource? dashboardBootstrapCompletion;
+    private HomePermissionReloadDrain? permissionReloadDrain;
+    private int componentDisposed;
+    private readonly CancellationTokenSource componentCancellation = new();
+
+    protected override void OnInitialized()
+    {
+        permissionReloadDrain = new HomePermissionReloadDrain(
+            work => InvokeAsync(work),
+            ReloadPermissionsAsync);
+        PermissionService.PermissionsChanged += OnPermissionsChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || _bootstrapped)
+            return;
+
+        _bootstrapped = true;
+        _ = DispatchRendererWorkAsync(async () =>
+        {
+            await BootstrapDashboardAsync();
+            StateHasChanged();
+        });
+    }
+
+    private void OnPermissionsChanged()
+    {
+        permissionReloadDrain?.Request();
+    }
+
+    private async Task ReloadPermissionsAsync(
+        long requestedVersion,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        permissionGeneration = requestedVersion;
+        DashboardLoadCoordinator.Invalidate();
+        HideDashboardForPermissionRefresh();
+        if (!_bootstrapped)
+            return;
+
+        var activeBootstrap = dashboardBootstrapCompletion?.Task;
+        if (activeBootstrap is not null)
+            await activeBootstrap.WaitAsync(cancellationToken);
+
+        if (permissionReloadDrain?.CurrentVersion != requestedVersion)
+            return;
+
+        await BootstrapDashboardAsync(force: true);
+    }
+
+    private async Task BootstrapDashboardAsync(bool force = false)
+    {
+        if (_dashboardBootstrapping)
+            return;
+
+        var completion = new TaskCompletionSource(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        dashboardBootstrapCompletion = completion;
+        _dashboardBootstrapping = true;
+        loading = true;
+        try
+        {
+            await CircuitBootstrap.EnsureAppReadyAsync();
+
+            var auth = await AuthState.GetAuthenticationStateAsync();
+            if (auth.User.Identity?.IsAuthenticated != true)
+                return;
+
+            if (!PermissionService.IsInitialized)
+                return;
+
+            ApplyPermissionFlags(auth);
+            await LoadDashboardData(force);
+        }
+        finally
+        {
+            loading = false;
+            _dashboardBootstrapping = false;
+            dashboardBootstrapCompletion = null;
+            completion.TrySetResult();
+        }
+    }
+
+    private void HideDashboardForPermissionRefresh()
+    {
+        canViewProducts = false;
+        canViewReports = false;
+        canViewAdvancedReports = false;
+        canViewStockMovements = false;
+        canViewWarehouses = false;
+        canViewCategories = false;
+        canCreateStockMovements = false;
+        showOrdersQuickAccess = false;
+        showAdvancedReportsQuickAccess = false;
+        adminPrimaryQuickIsOrders = false;
+        warehouseChartClickCallback = default;
+        ResetData();
+        StateHasChanged();
+    }
+
+    private void ApplyPermissionFlags(AuthenticationState auth)
+    {
+        canViewProducts = PermissionService.HasPermission(p => p.CanViewProducts);
+        canViewReports = PermissionService.HasPermission(p => p.CanViewReports);
+        canViewAdvancedReports = PermissionService.HasPermission(p => p.CanViewAdvancedReports);
+        canViewStockMovements = PermissionService.HasPermission(p => p.CanViewStockMovements);
+        canViewWarehouses = PermissionService.HasPermission(p => p.CanViewWarehouses);
+        canViewCategories = PermissionService.HasPermission(p => p.CanViewCategories);
+        canCreateStockMovements = PermissionService.HasPermission(p => p.CanCreateStockMovements);
+
+        var canViewOrders = PermissionService.HasPermission(p => p.CanViewSalesOrders);
+        var isSeniorSales = auth.User.IsInRole(Roles.SeniorSales);
+        adminPrimaryQuickIsOrders = auth.User.IsInRole(Roles.Admin) && canViewOrders;
+        showOrdersQuickAccess = canViewOrders
+            && (auth.User.IsInRole(Roles.SeniorWarehouse) || isSeniorSales)
+            && !adminPrimaryQuickIsOrders;
+        showAdvancedReportsQuickAccess = canViewAdvancedReports && !isSeniorSales;
+        warehouseChartClickCallback = canViewWarehouses
+            ? EventCallback.Factory.Create<int>(this, NavigateToWarehousesFromChart)
+            : default;
+        dashboardCacheKey = BuildDashboardCacheKey(auth);
+    }
+
+    public void Dispose()
+    {
+        PermissionService.PermissionsChanged -= OnPermissionsChanged;
+        Interlocked.Exchange(ref componentDisposed, 1);
+        permissionReloadDrain?.Dispose();
+        componentCancellation.Cancel();
+        componentCancellation.Dispose();
+    }
+
+    private async Task DispatchRendererWorkAsync(Func<Task> work)
+    {
+        if (Volatile.Read(ref componentDisposed) != 0)
+            return;
+
+        try
+        {
+            await InvokeAsync(async () =>
+            {
+                if (Volatile.Read(ref componentDisposed) != 0)
+                    return;
+
+                await work();
+            });
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+        catch (InvalidOperationException) when (Volatile.Read(ref componentDisposed) != 0)
+        {
+        }
+    }
+
+    private RenderFragment RenderHeaderActions() => __builder =>
+    {
+        <button type="button"
+                class="home-meta__refresh home-meta__refresh--header"
+                @onclick="RefreshAsync"
+                disabled="@loading"
+                aria-label="@L.T("home.refresh")">
+            <RefreshIcon Size="16" />
+            <span>@(loading ? L.T("home.refreshing") : L.T("home.refresh"))</span>
+        </button>
+    };
+
+    private RenderFragment RenderRecentFilter() => __builder =>
+    {
+        <label class="home-filter">
+            <span class="home-visually-hidden">@L.T("home.recent.filter.label")</span>
+            <select class="home-filter__select"
+                    @onchange="OnRecentFilterChanged">
+                <option value="7d" selected="@(recentFilter == "7d")">@L.T("home.recent.filter.7d")</option>
+                <option value="30d" selected="@(recentFilter == "30d")">@L.T("home.recent.filter.30d")</option>
+                <option value="all" selected="@(recentFilter == "all")">@L.T("home.recent.filter.all")</option>
+            </select>
+        </label>
+    };
+
+    private void OnRecentFilterChanged(ChangeEventArgs e)
+    {
+        recentFilter = e.Value?.ToString() ?? "all";
+        UpdateFilteredMovements();
+        StateHasChanged();
+    }
+
+    private void UpdateFilteredMovements()
+    {
+        var now = DateTime.UtcNow;
+        filteredMovements = recentFilter switch
+        {
+            "7d" => recentMovements.Where(m => m.Date >= now.AddDays(-7)).ToList(),
+            "30d" => recentMovements.Where(m => m.Date >= now.AddDays(-30)).ToList(),
+            _ => recentMovements.ToList()
+        };
+    }
+
+    private bool IsFirstRunEmpty()
+        => errorMessage == null
+            && !loading
+            && totalProducts == 0
+            && totalWarehouses == 0
+            && totalCategories == 0;
+
+    /// <summary>
+    /// Navigate to add-stock without leaking the deficit number through the URL (audit H6).
+    /// We pass productId/warehouseId only; the page can prefill the deficit from server state.
+    /// </summary>
+    private void GoToAddStock(DashboardLowStockItemDto item)
+    {
+        if (!item.WarehouseId.HasValue)
+            return;
+
+        Navigation.NavigateTo($"/stock-movements/new?productId={item.ProductId}&warehouseId={item.WarehouseId.Value}");
+    }
+
+    private Task NavigateToWarehousesFromChart(int _)
+    {
+        Navigation.NavigateTo("/warehouses");
+        return Task.CompletedTask;
+    }
+
+    private async Task RefreshAsync()
+    {
+        if (loading) return;
+        await LoadDashboardData(force: true);
+    }
+
+    private async Task LoadDashboardData(bool force = false)
+    {
+        Exception? lastError = null;
+
+        try
+        {
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    loading = true;
+                    errorMessage = null;
+                    StateHasChanged();
+
+                    var loadGeneration = permissionGeneration;
+                    var requestedVersion = permissionReloadDrain?.CurrentVersion ?? 0;
+                    using var loadTimeout = CancellationTokenSource.CreateLinkedTokenSource(componentCancellation.Token);
+                    loadTimeout.CancelAfter(TimeSpan.FromSeconds(25));
+                    var summary = await DashboardLoadCoordinator.GetAsync(
+                        dashboardCacheKey,
+                        ApiService.GetDashboardSummaryAsync,
+                        force,
+                        loadTimeout.Token);
+                    if (loadGeneration != permissionGeneration
+                        || permissionReloadDrain?.CurrentVersion != requestedVersion)
+                    {
+                        return;
+                    }
+
+                    ApplySummary(summary);
+                    lastUpdated = DateTime.UtcNow;
+                    hasLoadedSummary = true;
+                    return;
+                }
+                catch (OperationCanceledException) when (componentCancellation.IsCancellationRequested)
+                {
+                    return;
+                }
+                catch (Exception ex) when (attempt < 2 && UiErrorHelper.IsRecoverableDashboardFailure(ex))
+                {
+                    lastError = ex;
+                    await Task.Delay(TimeSpan.FromMilliseconds(700 * (attempt + 1)), componentCancellation.Token);
+                    force = true;
+                }
+                catch (Exception ex)
+                {
+                    lastError = ex;
+                    break;
+                }
+            }
+
+            if (lastError is HttpRequestException httpEx)
+                errorMessage = UiErrors.Format(httpEx, L, "home.http", L.T("home.apiError"));
+            else if (lastError != null)
+                errorMessage = UiErrors.Format(lastError, L, "home.load", L.T("home.error.load"));
+
+            if (!hasLoadedSummary)
+                ResetData();
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ResetData()
+    {
+        totalProducts = 0;
+        lowStockCount = 0;
+        totalWarehouses = 0;
+        totalCategories = 0;
+        lowStockItems = [];
+        recentMovements = [];
+        filteredMovements = [];
+        warehouseChartData = [];
+    }
+
+    private void ApplySummary(DashboardSummaryDto summary)
+    {
+        totalProducts = summary.ProductCount ?? 0;
+        totalWarehouses = summary.WarehouseCount ?? 0;
+        totalCategories = summary.CategoryCount ?? 0;
+        lowStockCount = summary.LowStock?.TotalCount ?? 0;
+        lowStockItems = summary.LowStock?.Items.ToList() ?? [];
+        recentMovements = summary.RecentMovements?.ToList() ?? [];
+        UpdateFilteredMovements();
+        warehouseChartData = summary.WarehouseMovements?
+            .Select(item => new WarehouseMovementChart.ChartItem
+            {
+                Label = item.WarehouseName,
+                InboundValue = (double)item.Inbound,
+                OutboundValue = (double)item.Outbound
+            })
+            .ToList() ?? [];
+    }
+
+    private HomeDashboardCacheKey BuildDashboardCacheKey(AuthenticationState auth)
+    {
+        var identity = auth.User.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? auth.User.Identity?.Name
+            ?? "anonymous";
+        var fingerprint = string.Join(
+            ':',
+            canViewProducts,
+            canViewReports,
+            canViewAdvancedReports,
+            canViewStockMovements,
+            canViewWarehouses,
+            canViewCategories,
+            canCreateStockMovements);
+        return new HomeDashboardCacheKey(identity, fingerprint);
+    }
+
+    private string GetMovementTypeText(EstokDemo.Core.Entities.MovementType type)
+    {
+        return type switch
+        {
+            EstokDemo.Core.Entities.MovementType.In => L.T("movements.type.in"),
+            EstokDemo.Core.Entities.MovementType.Out => L.T("movements.type.out"),
+            EstokDemo.Core.Entities.MovementType.Transfer => L.T("movements.type.transfer"),
+            EstokDemo.Core.Entities.MovementType.Adjustment => L.T("movements.type.adjustment"),
+            EstokDemo.Core.Entities.MovementType.Return => L.T("movements.type.return"),
+            _ => type.ToString()
+        };
+    }
+
+    private string GetMovementTypeVariant(EstokDemo.Core.Entities.MovementType type)
+    {
+        return type switch
+        {
+            EstokDemo.Core.Entities.MovementType.In => "success",
+            EstokDemo.Core.Entities.MovementType.Out => "danger",
+            EstokDemo.Core.Entities.MovementType.Transfer => "primary",
+            EstokDemo.Core.Entities.MovementType.Adjustment => "warning",
+            EstokDemo.Core.Entities.MovementType.Return => "secondary",
+            _ => "secondary"
+        };
+    }
+}
